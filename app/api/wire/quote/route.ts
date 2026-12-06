@@ -1,6 +1,10 @@
 import { NextRequest } from "next/server";
 import { GhostWireProviderAttributionError, resolveGhostWireProviderAttribution } from "@/lib/ghostwire-attribution";
 import {
+  ghostWireAdmissionsPausedResponse,
+  isGhostWireOperatorAdmissionsEnabled,
+} from "@/lib/legacy-admissions-gate";
+import {
   createWireQuote,
 } from "@/lib/ghostwire-store";
 import {
@@ -21,6 +25,9 @@ import {
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
+  if (!isGhostWireOperatorAdmissionsEnabled()) {
+    return ghostWireAdmissionsPausedResponse(getGhostWireContractDetails(8453).contractAddress, 8453);
+  }
   const parsed = await parseGhostWireJsonBody(request);
   if (!parsed.ok) {
     return ghostWireJson(

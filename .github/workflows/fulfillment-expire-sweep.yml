@@ -21,11 +21,6 @@ on:
         options:
           - "false"
           - "true"
-  schedule:
-    # GitHub Actions scheduled workflows are best-effort and support a minimum
-    # interval of once every 5 minutes. Offset away from the top of the hour
-    # to reduce delay during common high-load windows.
-    - cron: "2-57/5 * * * *"
 
 permissions:
   contents: read
@@ -58,6 +53,10 @@ jobs:
           if [ "${base_url}" = "https://ghostprotocol.cc" ]; then
             base_url="https://www.ghostprotocol.cc"
           fi
+          if [[ "${base_url}" != "https://www.ghostprotocol.cc" && "${base_url}" != "https://ghostprotocol.cc" ]]; then
+            echo "Refusing to send operator credentials to non-production base_url: ${base_url}" >&2
+            exit 1
+          fi
 
           limit="${LIMIT_INPUT:-250}"
           dry_run="${DRY_RUN_INPUT:-false}"
@@ -79,6 +78,8 @@ jobs:
               echo "Attempt ${attempt}/${max_attempts}: GET ${url}"
               set +e
               http_code="$(curl -sS -o "${response_file}" -w '%{http_code}' \
+                --proto '=https' \
+                --max-redirs 0 \
                 --connect-timeout 10 \
                 --max-time 60 \
                 -H "Authorization: Bearer ${EXPIRE_SWEEP_SECRET}" \

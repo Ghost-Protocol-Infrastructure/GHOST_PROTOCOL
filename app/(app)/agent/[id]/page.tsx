@@ -2,18 +2,27 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { prisma } from "@/lib/db";
+import { withPrismaReadRetry } from "@/lib/prisma-read-retry";
+import { isSyntheticFixtureAgent } from "@/lib/synthetic-fixtures";
 import { listAgentOfferings, type SerializedAgentOffering } from "@/lib/agent-offerings";
-import AgentProfileAutoRefresh from "@/components/AgentProfileAutoRefresh";
 import { findActiveSnapshotScoreByAgentId } from "@/lib/leaderboard-snapshot";
 import { loadPortableTrustProfileSummaryByAgentId } from "@/lib/trust-artifact-store";
+import { loadStaticRouteFeedArtifact } from "@/lib/x402-route-feed-artifact";
+import {
+  formatDriftBps,
+  formatRelativeIsoAge,
+  formatRouteHostPath,
+  formatUsdcAtomic,
+  getHealthBadgeClassName,
+  getPayToBadgeClassName,
+  truncateHexAddress,
+} from "@/lib/x402-format";
 
 export const dynamic = "force-dynamic";
 
 type AgentPageProps = {
   params: Promise<{ id: string }>;
 };
-
-type GatewayReadinessStatus = "UNCONFIGURED" | "CONFIGURED" | "LIVE" | "DEGRADED";
 
 type AgentSummary = {
   agentId: string;
@@ -28,11 +37,6 @@ type AgentSummary = {
   reputation: number;
   rankScore: number;
   description: string | null;
-  gatewayConfig?: {
-    readinessStatus: GatewayReadinessStatus;
-    lastCanaryCheckedAt: Date | null;
-    lastCanaryPassedAt: Date | null;
-  } | null;
 };
 
 type AgentSnapshotProfile = {
@@ -51,7 +55,7 @@ type AgentSnapshotProfile = {
 };
 
 const tierClassName: Record<AgentSummary["tier"], string> = {
-  WHALE: "border-violet-400 bg-violet-500/20 text-violet-300 animate-pulse shadow-[0_0_10px_rgba(139,92,246,0.5)]",
+  WHALE: "border-violet-400 bg-violet-500/20 text-violet-300",
   ACTIVE: "border-amber-400/40 bg-amber-500/20 text-amber-300",
   NEW: "border-slate-500/40 bg-slate-500/20 text-slate-300",
   GHOST: "border-slate-700/60 bg-slate-800/40 text-slate-500",
@@ -75,21 +79,6 @@ const formatRelativeTimeFromDate = (value: Date | null): string | null => {
   if (deltaSeconds < 3600) return `${Math.floor(deltaSeconds / 60)}m ago`;
   if (deltaSeconds < 86400) return `${Math.floor(deltaSeconds / 3600)}h ago`;
   return `${Math.floor(deltaSeconds / 86400)}d ago`;
-};
-
-const gatewayReadinessLabel: Record<GatewayReadinessStatus, string> = {
-  UNCONFIGURED: "UNCONFIGURED",
-  CONFIGURED: "CONFIGURED",
-  LIVE: "LIVE",
-  DEGRADED: "DEGRADED",
-};
-
-const isMissingAgentGatewayConfigTableError = (error: unknown): boolean => {
-  if (typeof error !== "object" || error === null) return false;
-  const code = "code" in error ? (error as { code?: unknown }).code : null;
-  if (code !== "P2021") return false;
-  const message = "message" in error ? String((error as { message?: unknown }).message ?? "") : "";
-  return message.includes("AgentGatewayConfig");
 };
 
 const isMissingAgentOfferingTableError = (error: unknown): boolean => {
@@ -147,51 +136,34 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
     notFound();
   }
 
-  const snapshotProfile = await findActiveSnapshotScoreByAgentId<AgentSnapshotProfile>(prisma, agentId, {
-    select: {
-      agentId: true,
-      agentAddress: true,
-      name: true,
-      image: true,
-      creator: true,
-      owner: true,
-      status: true,
-      tier: true,
-      txCount: true,
-      reputation: true,
-      rankScore: true,
-      description: true,
-    },
-  });
+  const snapshotProfile = await withPrismaReadRetry("agentProfile.snapshot", () =>
+    findActiveSnapshotScoreByAgentId<AgentSnapshotProfile>(prisma, agentId, {
+      select: {
+        agentId: true,
+        agentAddress: true,
+        name: true,
+        image: true,
+        creator: true,
+        owner: true,
+        status: true,
+        tier: true,
+        txCount: true,
+        reputation: true,
+        rankScore: true,
+        description: true,
+      },
+    }),
+  );
 
-  if (!snapshotProfile) {
+  if (!snapshotProfile || isSyntheticFixtureAgent({ agentId: snapshotProfile.agentId, name: snapshotProfile.name })) {
     notFound();
   }
 
-  let gatewayConfig: AgentSummary["gatewayConfig"] = null;
   let activeOfferings: SerializedAgentOffering[] = [];
-  const portableTrustSummary = await loadPortableTrustProfileSummaryByAgentId(agentId);
-  try {
-    const row = await prisma.agentGatewayConfig.findUnique({
-      where: { agentId },
-      select: {
-        readinessStatus: true,
-        lastCanaryCheckedAt: true,
-        lastCanaryPassedAt: true,
-      },
-    });
-    gatewayConfig = row
-      ? {
-          readinessStatus: row.readinessStatus,
-          lastCanaryCheckedAt: row.lastCanaryCheckedAt,
-          lastCanaryPassedAt: row.lastCanaryPassedAt,
-        }
-      : null;
-  } catch (error) {
-    if (!isMissingAgentGatewayConfigTableError(error)) {
-      throw error;
-    }
-  }
+  const [portableTrustSummary, staticFeed] = await Promise.all([
+    loadPortableTrustProfileSummaryByAgentId(agentId),
+    loadStaticRouteFeedArtifact(),
+  ]);
 
   try {
     activeOfferings = await listAgentOfferings({ agentId, includeInactive: false });
@@ -214,21 +186,39 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
     reputation: snapshotProfile.reputation,
     rankScore: snapshotProfile.rankScore,
     description: snapshotProfile.description,
-    gatewayConfig,
   };
+
+  // Match observed x402 routes from the static signed feed artifact (zero extra DB queries)
+  const observedRoutes = staticFeed.artifact.payload.routes.filter(
+    (entry) => entry.agentId !== null && entry.agentId.toLowerCase() === agent.agentId.toLowerCase(),
+  );
 
   const statusLabel = toTitleCase(agent.status);
   const ownerAddress = agent.owner ?? agent.creator;
   const agentDescription = normalizeAgentDescription(agent.description);
   const agentImageUrl = resolveAgentImageUrl(agent.image);
-  const gatewayReadinessStatus: GatewayReadinessStatus = agent.gatewayConfig?.readinessStatus ?? "UNCONFIGURED";
-  const isGatewayLive = gatewayReadinessStatus === "LIVE";
-  const gatewayLastCheckedAt = agent.gatewayConfig?.lastCanaryCheckedAt ?? null;
-  const gatewayLastPassedAt = agent.gatewayConfig?.lastCanaryPassedAt ?? null;
-  const merchantSetupHref = `/dashboard?mode=merchant&agentId=${encodeURIComponent(agent.agentId)}&owner=${encodeURIComponent(ownerAddress)}`;
-  const agentConsoleHref = `/dashboard?agentId=${encodeURIComponent(agent.agentId)}&owner=${encodeURIComponent(ownerAddress)}`;
   const erc8004ScanHref = buildErc8004ScanHref(agent.agentId);
   const portableTrustIssuedAt = portableTrustSummary ? new Date(portableTrustSummary.issuedAt) : null;
+
+  const sampleRouteUrl = observedRoutes[0]?.canonicalUrl ?? `https://example.com/api/agent/${agent.agentId}`;
+  const inspectorHref = observedRoutes[0]
+    ? `/dashboard?route=${encodeURIComponent(observedRoutes[0].canonicalUrl)}`
+    : `/dashboard?route=${encodeURIComponent(agent.agentId)}`;
+
+  const sdkGuardSnippet = `import { createGhostGuardedFetch } from "@ghostgate/sdk/guard";
+
+const guardedFetch = createGhostGuardedFetch({
+  walletClient, // viem WalletClient on Base (8453)
+  mode: "enforce",
+  maxTotalSpendAtomic: 50_000n, // $0.05 USDC ceiling
+});
+
+const res = await guardedFetch("${sampleRouteUrl}");`;
+
+  const lookupCurlSnippet = observedRoutes[0]
+    ? `curl "https://ghostprotocol.cc/api/trust/lookup?route=${encodeURIComponent(observedRoutes[0].canonicalUrl)}"`
+    : `curl "https://ghostprotocol.cc/api/trust/lookup?q=${encodeURIComponent(agent.agentId)}"`;
+
   const getOfferingPricingPrimary = (offering: SerializedAgentOffering): string => {
     if (offering.canonicalPricing) return offering.canonicalPricing.primaryDisplay;
     if (offering.priceHint) return offering.priceHint;
@@ -237,22 +227,30 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
     return "Merchant guidance only";
   };
   const getOfferingPricingLabel = (offering: SerializedAgentOffering): string =>
-    offering.canonicalPricing ? "Canonical Price" : offering.rail === "EXPRESS" ? "Price Guidance" : "Merchant Guidance";
+    offering.canonicalPricing ? "Canonical Price" : "Merchant Guidance";
 
   return (
     <main className="min-h-screen font-mono text-neutral-400 bg-neutral-950 [background-image:none] max-w-7xl mx-auto border-l border-r border-neutral-900">
-      <AgentProfileAutoRefresh agentId={agent.agentId} />
       <div className="mx-auto max-w-5xl px-4 py-10 md:px-8">
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex items-center justify-between gap-3">
           <h1 className="text-sm uppercase tracking-[0.18em] text-white font-bold">{"// AGENT PROFILE"}</h1>
-          <Link
-            href="/rank"
-            className="border border-white bg- px-3 py-2 text-xs uppercase tracking-[0.12em] text-white transition hover:border-red-600 hover:bg-red-600 hover:text-white font-bold"
-          >
-            {"//BACK_TO_RANK"}
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/dashboard"
+              className="border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs uppercase tracking-[0.12em] text-neutral-300 transition hover:border-red-600 hover:text-red-500 font-bold"
+            >
+              {"//ROUTE_INSPECTOR"}
+            </Link>
+            <Link
+              href="/rank?tab=registry"
+              className="border border-white px-3 py-2 text-xs uppercase tracking-[0.12em] text-white transition hover:border-red-600 hover:bg-red-600 hover:text-white font-bold"
+            >
+              {"//BACK_TO_RANK"}
+            </Link>
+          </div>
         </div>
 
+        {/* ERC-8004 Identity Card */}
         <section className="mb-6 border border-neutral-900 bg-neutral-950 p-6">
           <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
             <div className="relative aspect-square w-full max-w-[300px] self-start overflow-hidden border border-neutral-800 bg-neutral-900">
@@ -274,7 +272,9 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
 
             <div className="min-w-0 flex flex-col">
               <div className="mb-6 flex flex-wrap items-baseline gap-4">
-                <h2 className="text-4xl font-black uppercase tracking-tight text-neutral-100">{agent.name || `Agent #${agent.agentId}`}</h2>
+                <h2 className="text-4xl font-black uppercase tracking-tight text-neutral-100">
+                  {agent.name || `Agent #${agent.agentId}`}
+                </h2>
                 <div className="flex items-center gap-2">
                   <span className="text-red-600 font-bold text-sm tracking-widest">#{agent.agentId}</span>
                   <span className={`border px-2 py-0.5 text-[10px] uppercase tracking-[0.2em] font-bold ${tierClassName[agent.tier]}`}>
@@ -334,59 +334,24 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
           ) : null}
         </section>
 
-        <section className="border border-neutral-900 bg-neutral-950 p-6">
-          <h3 className="mb-3 text-sm uppercase tracking-[0.16em] text-neutral-100 font-bold">Agent Access</h3>
-          <p className="mb-3 text-sm text-neutral-400">
-            Use this profile to inspect metadata and confirm agent identity.
-          </p>
-          <div className="mb-3 border border-neutral-800 bg-neutral-900 p-4">
-            <p className="mb-2 text-xs uppercase tracking-[0.16em] text-neutral-500 font-bold">Gateway Readiness</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex border px-2 py-1 text-[10px] uppercase tracking-[0.16em] font-bold ${
-                  gatewayReadinessStatus === "LIVE"
-                    ? "border-emerald-700/60 bg-emerald-950/20 text-emerald-300"
-                    : gatewayReadinessStatus === "DEGRADED"
-                      ? "border-amber-700/60 bg-amber-950/20 text-amber-300"
-                      : "border-neutral-700 bg-neutral-950 text-neutral-400"
-                }`}
-              >
-                {gatewayReadinessLabel[gatewayReadinessStatus]}
-              </span>
-              {!isGatewayLive ? (
-                <span className="text-xs text-amber-200/90">
-                  {gatewayReadinessStatus === "DEGRADED"
-                    ? "This agent gateway is degraded. Canary verification is stale or failing."
-                    : "This agent has not activated GhostGate yet."}
-                </span>
-              ) : (
-                <span className="text-xs text-neutral-500">Gateway canary verified.</span>
-              )}
-            </div>
-            {(gatewayLastCheckedAt || gatewayLastPassedAt) && (
-              <div className="mt-2 text-xs text-neutral-500">
-                {gatewayLastCheckedAt && (
-                  <p>
-                    Last checked: {gatewayLastCheckedAt.toLocaleString()} ({formatRelativeTimeFromDate(gatewayLastCheckedAt)})
-                  </p>
-                )}
-                {gatewayLastPassedAt && (
-                  <p>
-                    Last passed: {gatewayLastPassedAt.toLocaleString()} ({formatRelativeTimeFromDate(gatewayLastPassedAt)})
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
+        {/* Identity & Portable Trust Proof */}
+        <section className="mb-6 border border-neutral-900 bg-neutral-950 p-6 space-y-4">
+          <h3 className="text-sm uppercase tracking-[0.16em] text-neutral-100 font-bold">
+            Identity & Portable Trust
+          </h3>
+
           <div className="border border-neutral-800 bg-neutral-900 p-4">
-            <p className="mb-2 text-xs uppercase tracking-[0.16em] text-neutral-500 font-bold">Agent ID</p>
+            <p className="mb-2 text-xs uppercase tracking-[0.16em] text-neutral-500 font-bold">ERC-8004 Agent ID</p>
             <code className="block break-all text-lg text-neutral-200 font-mono">{agent.agentId}</code>
           </div>
+
           {portableTrustSummary ? (
-            <div className="mt-3 border border-neutral-800 bg-neutral-900 p-4">
+            <div className="border border-neutral-800 bg-neutral-900 p-4">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                 <div>
-                  <p className="mb-2 text-xs uppercase tracking-[0.16em] text-neutral-500 font-bold">Portable Trust</p>
+                  <p className="mb-2 text-xs uppercase tracking-[0.16em] text-neutral-500 font-bold">
+                    Portable Trust (ghost-trust/v1)
+                  </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex border border-neutral-700 bg-neutral-950 px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-neutral-300 font-bold">
                       {portableTrustSummary.evidenceClass}
@@ -415,37 +380,156 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
               </div>
             </div>
           ) : null}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {isGatewayLive ? (
-              <Link
-                href={agentConsoleHref}
-                className="border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs uppercase tracking-[0.12em] text-neutral-400 transition hover:border-red-600 hover:text-red-500 font-bold"
-              >
-                {"//ACCESS_AGENT_TERMINAL"}
-              </Link>
-            ) : (
-              <span className="border border-neutral-900 bg-neutral-950 px-3 py-2 text-xs uppercase tracking-[0.12em] text-neutral-700 font-bold cursor-not-allowed">
-                {"//ACCESS_AGENT_TERMINAL"}
+        </section>
+
+        {/* Observed x402 Routes (from static signed feed, zero extra DB queries) */}
+        {observedRoutes.length > 0 ? (
+          <section className="mb-6 border border-neutral-900 bg-neutral-950 p-6">
+            <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+              <div>
+                <h3 className="text-sm uppercase tracking-[0.16em] text-neutral-100 font-bold">
+                  Observed x402 Routes
+                </h3>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Live HTTP 402 Observed Payment Terms matched from signed feed sequence #{staticFeed.artifact.payload.sequence}.
+                </p>
+              </div>
+              <span className="text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                {observedRoutes.length} {observedRoutes.length === 1 ? "ROUTE" : "ROUTES"}
               </span>
-            )}
-            {!isGatewayLive ? (
-              <Link
-                href={merchantSetupHref}
-                className="border border-white bg- px-3 py-2 text-xs uppercase tracking-[0.12em] text-white transition hover:border-red-600 hover:bg-red-600 hover:text-white font-bold"
-              >
-                {"//OPEN_MERCHANT_CONSOLE"}
-              </Link>
-            ) : null}
+            </div>
+
+            <div className="space-y-3">
+              {observedRoutes.map((route) => {
+                const { host, path } = formatRouteHostPath(route.canonicalUrl);
+                const driftLabel = formatDriftBps(route.priceDriftBps);
+                return (
+                  <article key={route.routeKey} className="border border-neutral-800 bg-neutral-900 p-4 space-y-3">
+                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-sm font-bold text-neutral-100">{route.title || host}</h4>
+                          <span className="border border-neutral-700 bg-neutral-950 px-1.5 py-0.5 text-[10px] font-bold uppercase text-neutral-400">
+                            {route.method}
+                          </span>
+                          <span className="border border-neutral-700 bg-neutral-950 px-1.5 py-0.5 text-[10px] uppercase text-neutral-500">
+                            x402 v{route.x402Version}
+                          </span>
+                          <span
+                            className={`border px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest ${getHealthBadgeClassName(route.healthStatus)}`}
+                          >
+                            {route.healthStatus}
+                            {route.healthStatus === "OBSERVED_OK" && route.lastLatencyMs != null
+                              ? ` · ${route.lastLatencyMs}ms`
+                              : ""}
+                          </span>
+                        </div>
+                        <p className="mt-1 break-all text-xs text-neutral-400">
+                          {host}
+                          {path}
+                        </p>
+                      </div>
+                      <Link
+                        href={`/dashboard?route=${encodeURIComponent(route.canonicalUrl)}`}
+                        className="shrink-0 inline-flex items-center border border-neutral-700 bg-neutral-950 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-neutral-200 transition hover:border-red-600 hover:bg-red-600 hover:text-white"
+                      >
+                        {"//INSPECT_ROUTE"}
+                      </Link>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+                      <div className="border border-neutral-800 bg-neutral-950 p-3">
+                        <p className="text-[10px] uppercase tracking-[0.16em] text-neutral-500 font-bold">
+                          Observed Payment Terms
+                        </p>
+                        <p className="mt-1.5 font-bold text-neutral-100">
+                          {formatUsdcAtomic(route.latestPriceAtomic)}
+                        </p>
+                        {driftLabel ? <p className="mt-0.5 text-[10px] text-neutral-500">{driftLabel}</p> : null}
+                      </div>
+                      <div className="border border-neutral-800 bg-neutral-950 p-3">
+                        <p className="text-[10px] uppercase tracking-[0.16em] text-neutral-500 font-bold">
+                          PayTo Continuity
+                        </p>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <span
+                            className={`border px-1.5 py-0.5 text-[10px] font-bold uppercase ${getPayToBadgeClassName(route.payToStatus)}`}
+                          >
+                            {route.payToStatus}
+                          </span>
+                          <span className="text-neutral-300" title={route.currentPayTo ?? undefined}>
+                            {truncateHexAddress(route.currentPayTo)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="border border-neutral-800 bg-neutral-950 p-3">
+                        <p className="text-[10px] uppercase tracking-[0.16em] text-neutral-500 font-bold">
+                          Last Observation
+                        </p>
+                        <p className="mt-1.5 text-neutral-300">
+                          {formatRelativeIsoAge(route.lastValidObservationAt ?? route.lastAttemptAt)}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-neutral-600">
+                          {route.sampleCount7d} probes (7d)
+                        </p>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Pre-Flight Guard Quickstart */}
+        <section className="border border-neutral-900 bg-neutral-950 p-6 space-y-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h3 className="text-sm uppercase tracking-[0.16em] text-neutral-100 font-bold">
+                Pre-Flight Guard Quickstart
+              </h3>
+              <p className="mt-1 text-xs text-neutral-400">
+                Verify live x402 payment challenges against Ghost&apos;s signed route feed before your wallet signs USDC authorizations.
+              </p>
+            </div>
+            <Link
+              href={inspectorHref}
+              className="shrink-0 inline-flex items-center border border-white px-3 py-2 text-xs uppercase tracking-[0.12em] text-white transition hover:border-red-600 hover:bg-red-600 font-bold"
+            >
+              {"//OPEN_ROUTE_INSPECTOR"}
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="border border-neutral-800 bg-neutral-900 p-4">
+              <p className="mb-2 text-[10px] uppercase tracking-[0.16em] text-neutral-500 font-bold">
+                @ghostgate/sdk/guard (Pre-Signing Guard)
+              </p>
+              <pre className="overflow-x-auto whitespace-pre-wrap border border-neutral-800 bg-neutral-950 p-3 text-xs text-neutral-200 font-mono">
+                <code>{sdkGuardSnippet}</code>
+              </pre>
+            </div>
+            <div className="border border-neutral-800 bg-neutral-900 p-4">
+              <p className="mb-2 text-[10px] uppercase tracking-[0.16em] text-neutral-500 font-bold">
+                Stateless Route Lookup (GET /api/trust/lookup)
+              </p>
+              <pre className="overflow-x-auto whitespace-pre-wrap border border-neutral-800 bg-neutral-950 p-3 text-xs text-neutral-200 font-mono">
+                <code>{lookupCurlSnippet}</code>
+              </pre>
+              <p className="mt-3 text-[11px] text-neutral-500">
+                Zero-DB static lookup backed by EIP-191 signed feed snapshots. Use{" "}
+                <code className="text-neutral-300">GET /api/trust/feed</code> to cache and verify offline.
+              </p>
+            </div>
           </div>
         </section>
 
-        {activeOfferings.length > 0 && (
+        {activeOfferings.length > 0 ? (
           <section className="mt-6 border border-neutral-900 bg-neutral-950 p-6">
             <div className="mb-4">
-              <h3 className="text-sm uppercase tracking-[0.16em] text-neutral-100 font-bold">What I Offer</h3>
+              <h3 className="text-sm uppercase tracking-[0.16em] text-neutral-100 font-bold">Published Offerings</h3>
               <p className="mt-2 text-sm text-neutral-400">
-                Merchant-authored offerings describe what this agent sells, how to request it, and which Ghost rail it
-                runs through.
+                Agent-authored service descriptions recorded on profile. Always verify live HTTP 402 payment challenges before signing.
               </p>
             </div>
 
@@ -455,9 +539,11 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-lg uppercase tracking-[0.08em] text-neutral-100 font-bold">{offering.title}</h4>
+                        <h4 className="text-lg uppercase tracking-[0.08em] text-neutral-100 font-bold">
+                          {offering.title}
+                        </h4>
                         <span className="border border-neutral-700 bg-neutral-950 px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-neutral-400 font-bold">
-                          {offering.rail}
+                          {offering.rail === "EXPRESS" ? "LEGACY EXPRESS (RETIRED)" : offering.rail}
                         </span>
                       </div>
                       <p className="mt-3 text-sm text-neutral-400">{offering.description}</p>
@@ -469,15 +555,12 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
                       <p className="mt-2 text-sm text-neutral-200 font-mono">
                         {getOfferingPricingPrimary(offering)}
                       </p>
-                      {offering.canonicalPricing && offering.priceHint && (
-                        <p className="mt-2 text-[11px] text-neutral-500">Merchant guidance: {offering.priceHint}</p>
-                      )}
-                      {offering.etaHint && (
+                      {offering.etaHint ? (
                         <>
                           <p className="mt-3 text-[10px] uppercase tracking-[0.16em] text-neutral-500 font-bold">ETA</p>
                           <p className="mt-1 text-sm text-neutral-300">{offering.etaHint}</p>
                         </>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
@@ -495,7 +578,11 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
                       <p className="mt-3 break-all text-sm text-neutral-200 font-mono">{offering.targetRef}</p>
                       <p className="mt-2 text-xs text-neutral-500">{offering.targetDescription}</p>
                       <p className="mt-3 text-[11px] uppercase tracking-[0.16em] text-neutral-600 font-bold">
-                        {offering.rail === "GHOSTWIRE" ? "Escrowed via GhostWire" : "Runs via GhostGate"}
+                        {offering.rail === "GHOSTWIRE"
+                          ? "Escrowed via GhostWire (ERC-8183)"
+                          : offering.rail === "X402"
+                            ? "Observed via x402 Route Radar"
+                            : "Legacy Express (Retired — 410)"}
                       </p>
                     </div>
                   </div>
@@ -503,7 +590,7 @@ export default async function AgentProfilePage({ params }: AgentPageProps) {
               ))}
             </div>
           </section>
-        )}
+        ) : null}
       </div>
     </main>
   );

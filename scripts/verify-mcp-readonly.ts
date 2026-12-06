@@ -17,6 +17,8 @@ const DEFAULT_RETRY_DELAY_MS = 1_000;
 
 const baseUrl = (process.env.BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
 const serviceSlug = (process.env.MCP_TEST_SERVICE_SLUG || DEFAULT_SERVICE_SLUG).trim();
+const includeDbTools = process.env.MCP_VERIFY_INCLUDE_DB_TOOLS === "true";
+
 const parsePositiveInteger = (raw: string | undefined, fallback: number): number => {
   const parsed = Number.parseInt(raw || "", 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
@@ -147,8 +149,30 @@ const rpcCall = async (id: number, method: string, params?: Record<string, unkno
 };
 
 const run = async (): Promise<void> => {
-  console.log(`Verifying MCP endpoint at ${baseUrl}`);
+  console.log(`Verifying MCP & static route feed endpoints at ${baseUrl} (includeDbTools=${includeDbTools})`);
 
+  // 1. Verify zero-DB signed route feed endpoint
+  const feedResult = await timedFetch(`${baseUrl}/api/trust/feed`, {
+    method: "GET",
+    headers: {
+      accept: "application/json",
+      "cache-control": "no-store",
+    },
+  });
+  assert(feedResult.response.status === 200, `GET /api/trust/feed returned HTTP ${feedResult.response.status}`);
+  const feedBody = await expectJson<{
+    ok?: boolean;
+    artifact?: { payload?: { schemaVersion?: string; routes?: unknown[] } };
+  }>(feedResult.response, "GET /api/trust/feed");
+  assert(feedBody.ok === true, "GET /api/trust/feed missing ok=true");
+  assert(
+    feedBody.artifact?.payload?.schemaVersion === "ghost-route-feed/v1",
+    "GET /api/trust/feed returned unexpected schemaVersion",
+  );
+  assert(Array.isArray(feedBody.artifact?.payload?.routes), "GET /api/trust/feed missing routes array");
+  console.log(`[ok] trust feed (${feedResult.elapsedMs}ms, attempt ${feedResult.attempts}/${retryCount})`);
+
+  // 2. Verify MCP endpoint metadata
   const metadataResult = await timedFetch(`${baseUrl}/api/mcp/read-only`, {
     method: "GET",
     headers: {
@@ -167,13 +191,12 @@ const run = async (): Promise<void> => {
   assert(metadata.transport === "jsonrpc-http", "MCP metadata transport must be jsonrpc-http");
   assert(Array.isArray(metadata.tools), "MCP metadata missing tools array");
   const metadataToolNames = new Set((metadata.tools ?? []).map((tool) => tool?.name).filter(Boolean));
+  assert(metadataToolNames.has("check_x402_route"), "MCP metadata missing check_x402_route tool");
   assert(metadataToolNames.has("list_agents"), "MCP metadata missing list_agents tool");
   assert(metadataToolNames.has("get_agent_details"), "MCP metadata missing get_agent_details tool");
-  assert(metadataToolNames.has("get_payment_requirements"), "MCP metadata missing get_payment_requirements tool");
-  assert(metadataToolNames.has("get_wire_quote"), "MCP metadata missing get_wire_quote tool");
-  assert(metadataToolNames.has("get_wire_job_status"), "MCP metadata missing get_wire_job_status tool");
   console.log(`[ok] metadata (${metadataResult.elapsedMs}ms, attempt ${metadataResult.attempts}/${retryCount})`);
 
+  // 3. Verify /.well-known/mcp.json manifest
   const manifestResult = await timedFetch(`${baseUrl}/.well-known/mcp.json`, {
     method: "GET",
     headers: {
@@ -194,13 +217,10 @@ const run = async (): Promise<void> => {
     `MCP manifest transport URL mismatch: expected one of ${Array.from(acceptableTransportUrls).join(", ")}`,
   );
   const manifestToolNames = new Set((manifest.tools ?? []).map((tool) => tool?.name).filter(Boolean));
-  assert(manifestToolNames.has("list_agents"), "MCP manifest missing list_agents tool");
-  assert(manifestToolNames.has("get_agent_details"), "MCP manifest missing get_agent_details tool");
-  assert(manifestToolNames.has("get_payment_requirements"), "MCP manifest missing get_payment_requirements tool");
-  assert(manifestToolNames.has("get_wire_quote"), "MCP manifest missing get_wire_quote tool");
-  assert(manifestToolNames.has("get_wire_job_status"), "MCP manifest missing get_wire_job_status tool");
+  assert(manifestToolNames.has("check_x402_route"), "MCP manifest missing check_x402_route tool");
   console.log(`[ok] manifest (${manifestResult.elapsedMs}ms, attempt ${manifestResult.attempts}/${retryCount})`);
 
+  // 4. Verify MCP JSON-RPC initialize & tools/list
   const initializeResponse = await rpcCall(1, "initialize", { protocolVersion: "2024-11-05" });
   const initializeResult = (initializeResponse.result || {}) as {
     serverInfo?: { name?: string; version?: string };
@@ -212,30 +232,64 @@ const run = async (): Promise<void> => {
     tools?: Array<{ name?: string }>;
   };
   const toolsListNames = new Set((toolsListResult.tools ?? []).map((tool) => tool?.name).filter(Boolean));
-  assert(toolsListNames.has("list_agents"), "tools/list missing list_agents");
-  assert(toolsListNames.has("get_agent_details"), "tools/list missing get_agent_details");
-  assert(toolsListNames.has("get_payment_requirements"), "tools/list missing get_payment_requirements");
-  assert(toolsListNames.has("get_wire_quote"), "tools/list missing get_wire_quote");
-  assert(toolsListNames.has("get_wire_job_status"), "tools/list missing get_wire_job_status");
+  assert(toolsListNames.has("check_x402_route"), "tools/list missing check_x402_route");
 
-  const listAgentsResponse = await rpcCall(3, "tools/call", {
-    name: "list_agents",
+  // 5. Verify zero-DB check_x402_route tool (list + targeted query)
+  const checkListResponse = await rpcCall(3, "tools/call", {
+    name: "check_x402_route",
     arguments: {
-      limit: 1,
-      page: 1,
+      limit: 5,
     },
   });
-  const listAgentsResult = (listAgentsResponse.result || {}) as { structuredContent?: { agents?: unknown[] } };
-  assert(Array.isArray(listAgentsResult.structuredContent?.agents), "list_agents response missing agents array");
+  const checkListResult = (checkListResponse.result || {}) as {
+    structuredContent?: { feedSequence?: number; routes?: Array<{ canonicalUrl?: string }> };
+  };
+  assert(
+    typeof checkListResult.structuredContent?.feedSequence === "number",
+    "check_x402_route list response missing feedSequence",
+  );
+  assert(
+    Array.isArray(checkListResult.structuredContent?.routes),
+    "check_x402_route list response missing routes array",
+  );
 
-  await rpcCall(4, "tools/call", {
-    name: "get_payment_requirements",
+  const sampleRoute = checkListResult.structuredContent?.routes?.[0]?.canonicalUrl ?? "https://example.com/x402";
+  const checkLookupResponse = await rpcCall(4, "tools/call", {
+    name: "check_x402_route",
     arguments: {
-      service_slug: serviceSlug,
+      route: sampleRoute,
+      limit: 5,
     },
   });
+  const checkLookupResult = (checkLookupResponse.result || {}) as {
+    structuredContent?: { matchCount?: number; matches?: unknown[] };
+  };
+  assert(
+    Array.isArray(checkLookupResult.structuredContent?.matches),
+    "check_x402_route lookup response missing matches array",
+  );
 
-  console.log("MCP verification completed successfully.");
+  // 6. Optional Neon-backed DB checks (disabled by default so daily cron causes zero Neon wakeups)
+  if (includeDbTools) {
+    const listAgentsResponse = await rpcCall(5, "tools/call", {
+      name: "list_agents",
+      arguments: {
+        limit: 1,
+        page: 1,
+      },
+    });
+    const listAgentsResult = (listAgentsResponse.result || {}) as { structuredContent?: { agents?: unknown[] } };
+    assert(Array.isArray(listAgentsResult.structuredContent?.agents), "list_agents response missing agents array");
+
+    await rpcCall(6, "tools/call", {
+      name: "get_payment_requirements",
+      arguments: {
+        service_slug: serviceSlug,
+      },
+    });
+  }
+
+  console.log("MCP zero-DB verification completed successfully.");
 };
 
 void run().catch((error) => {

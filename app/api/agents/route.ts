@@ -3,6 +3,11 @@ import type { Prisma as PrismaTypes } from "@prisma/client";
 import { createPublicClient, fallback, http } from "viem";
 import { base } from "viem/chains";
 import { prisma } from "@/lib/db";
+import { withPrismaReadRetry } from "@/lib/prisma-read-retry";
+import {
+  SYNTHETIC_GATEWAY_CONFIG_EXCLUSION,
+  SYNTHETIC_SNAPSHOT_ROW_EXCLUSION,
+} from "@/lib/synthetic-fixtures";
 import { PORTABLE_TRUST_SCHEMA_VERSION } from "@/lib/trust-artifact";
 import { isPortableTrustEnabled } from "@/lib/trust-signing";
 import { listActivePortableTrustPointersByAgentId } from "@/lib/trust-artifact-store";
@@ -275,9 +280,14 @@ const normalizeCanonicalAddressSource = (raw: string | null | undefined): Canoni
 
 const resolveActivatedAgentsCountUncached = async (): Promise<number> => {
   try {
-    return prisma.agentGatewayConfig.count({
-      where: { readinessStatus: "LIVE" },
-    });
+    return await withPrismaReadRetry("agents.activatedCount", () =>
+      prisma.agentGatewayConfig.count({
+        where: {
+          readinessStatus: "LIVE",
+          ...SYNTHETIC_GATEWAY_CONFIG_EXCLUSION,
+        },
+      }),
+    );
   } catch (error) {
     if (
       typeof error === "object" &&
@@ -448,17 +458,28 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const activeSnapshot = await prisma.leaderboardSnapshot.findFirst({
-    where: {
-      isActive: true,
-      status: "READY",
-    },
-    orderBy: [{ completedAt: "desc" }, { createdAt: "desc" }],
-    select: {
-      id: true,
-      totalAgents: true,
-    },
-  });
+  let activeSnapshot: { id: string; totalAgents: number } | null = null;
+  try {
+    activeSnapshot = await withPrismaReadRetry("agents.activeSnapshot", () =>
+      prisma.leaderboardSnapshot.findFirst({
+        where: {
+          isActive: true,
+          status: "READY",
+        },
+        orderBy: [{ completedAt: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          totalAgents: true,
+        },
+      }),
+    );
+  } catch (error) {
+    console.error("Failed to query active leaderboard snapshot.", error);
+    return NextResponse.json(
+      { error: "Database temporarily unavailable during cold start. Please retry." },
+      { status: 503, headers: { "cache-control": "no-store", "retry-after": "3" } },
+    );
+  }
 
   if (!activeSnapshot) {
     return NextResponse.json(
@@ -471,7 +492,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     sort === "volume"
       ? [{ txCount: "desc" as const }, { rankScore: "desc" as const }, { rank: "asc" as const }]
       : [{ rank: "asc" as const }];
-  const snapshotFilters: PrismaTypes.LeaderboardSnapshotRowWhereInput[] = [{ snapshotId: activeSnapshot.id }];
+  const snapshotFilters: PrismaTypes.LeaderboardSnapshotRowWhereInput[] = [
+    { snapshotId: activeSnapshot.id },
+    SYNTHETIC_SNAPSHOT_ROW_EXCLUSION,
+  ];
   if (owner) {
     snapshotFilters.push({
       owner: {
@@ -510,27 +534,33 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const snapshotWhere: PrismaTypes.LeaderboardSnapshotRowWhereInput =
     snapshotFilters.length === 1 ? snapshotFilters[0] : { AND: snapshotFilters };
 
-  const [rows, filteredTotal, indexerState] = await prisma.$transaction([
-    prisma.leaderboardSnapshotRow.findMany({
-      where: snapshotWhere,
-      orderBy: snapshotOrderBy,
-      take: limit,
-      skip,
-    }),
-    prisma.leaderboardSnapshotRow.count({ where: snapshotWhere }),
-    prisma.systemState.findUnique({
-      where: {
-        key: ACTIVE_CURSOR_KEY,
-      },
-      select: {
-        lastSyncedBlock: true,
-      },
-    }),
-  ]);
+  const [rows, filteredTotal, indexerState] = await withPrismaReadRetry("agents.snapshotRows", () =>
+    Promise.all([
+      prisma.leaderboardSnapshotRow.findMany({
+        where: snapshotWhere,
+        orderBy: snapshotOrderBy,
+        take: limit,
+        skip,
+      }),
+      prisma.leaderboardSnapshotRow.count({ where: snapshotWhere }),
+      prisma.systemState.findUnique({
+        where: {
+          key: ACTIVE_CURSOR_KEY,
+        },
+        select: {
+          lastSyncedBlock: true,
+        },
+      }),
+    ]),
+  );
   const syncMetadata = await resolveSyncMetadata(indexerState?.lastSyncedBlock);
   const activatedAgents = await activatedAgentsPromise;
-  const gatewayReadinessByAgentId = await resolveGatewayReadinessByAgentIds(rows.map((row) => row.agentId));
-  const trustPointersByAgentId = await listActivePortableTrustPointersByAgentId(rows.map((row) => row.agentId));
+  const gatewayReadinessByAgentId = await withPrismaReadRetry("agents.gatewayReadiness", () =>
+    resolveGatewayReadinessByAgentIds(rows.map((row) => row.agentId)),
+  );
+  const trustPointersByAgentId = await withPrismaReadRetry("agents.trustPointers", () =>
+    listActivePortableTrustPointersByAgentId(rows.map((row) => row.agentId)),
+  );
 
   return NextResponse.json(
     {

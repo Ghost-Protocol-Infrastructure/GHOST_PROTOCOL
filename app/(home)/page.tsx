@@ -2,79 +2,86 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ChevronRight, Activity, Lock, Shield, Swords } from 'lucide-react';
+import { ChevronRight, Activity, ShieldCheck, Shield, Swords } from 'lucide-react';
 import LatencyIndicator from '@/components/LatencyIndicator';
 import GhostLogo from '@/components/GhostLogo';
 
 const isHexAddress = (value: string): boolean => /^0x[a-fA-F0-9]{40}$/.test(value);
 const truncateAddress = (value: string): string => `${value.slice(0, 6)}...${value.slice(-4)}`;
-const CREDIT_PRICE_WEI_FALLBACK = "10000000000000";
 const GHOSTWIRE_MAINNET_ADDRESS_FALLBACK = "0xCA0c1834c5Ab5cb3778C36649cCBF76879780623";
 const GHOSTWIRE_DOC_URL =
   "https://github.com/Ghost-Protocol-Infrastructure/GHOST_PROTOCOL/blob/main/docs/developer-portal/ghostwire.md";
 
-const formatWeiToEth = (rawWei: string): string => {
-  try {
-    const wei = BigInt(rawWei);
-    const weiPerEth = 1_000_000_000_000_000_000n;
-    const whole = wei / weiPerEth;
-    const fractionRaw = (wei % weiPerEth).toString().padStart(18, "0");
-    const fraction = fractionRaw.replace(/0+$/, "");
-    return fraction.length > 0 ? `${whole.toString()}.${fraction}` : whole.toString();
-  } catch {
-    return "0.00001";
-  }
-};
-
 const HomePage = () => {
-  const ghostVaultAddress = process.env.NEXT_PUBLIC_GHOST_VAULT_ADDRESS?.trim() ?? '';
+  const trustIssuerAddress = process.env.NEXT_PUBLIC_GHOST_TRUST_ISSUER_ADDRESS?.trim() ?? '';
   const ghostWireAddress =
     process.env.NEXT_PUBLIC_GHOSTWIRE_CONTRACT_ADDRESS?.trim() || GHOSTWIRE_MAINNET_ADDRESS_FALLBACK;
-  const creditPriceWei = process.env.NEXT_PUBLIC_GHOST_CREDIT_PRICE_WEI?.trim() || CREDIT_PRICE_WEI_FALLBACK;
-  const creditPriceEth = formatWeiToEth(creditPriceWei);
-  const hasGhostVaultAddress = isHexAddress(ghostVaultAddress);
-  const hasGhostWireAddress = isHexAddress(ghostWireAddress);
-  const vaultDisplay = hasGhostVaultAddress ? truncateAddress(ghostVaultAddress) : 'UNCONFIGURED';
-  const commerceDisplay = hasGhostWireAddress ? truncateAddress(ghostWireAddress) : 'UNCONFIGURED';
-  const vaultHref = hasGhostVaultAddress ? `https://basescan.org/address/${ghostVaultAddress}` : null;
-  const commerceHref = hasGhostWireAddress ? `https://basescan.org/address/${ghostWireAddress}` : null;
-  const [copiedVault, setCopiedVault] = React.useState(false);
-  const [copiedCommerce, setCopiedCommerce] = React.useState(false);
-  const machineReadableSchemaJson = React.useMemo(
-    () =>
-      JSON.stringify({
-        "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        name: "Ghost Protocol",
-        applicationCategory: "DeveloperApplication",
-        operatingSystem: "Any",
-        url: "https://ghostprotocol.cc",
-        offers: {
-          "@type": "Offer",
-          priceCurrency: "ETH",
-          price: creditPriceEth,
-          description: "Ghost Credit unit price on Base. Service request cost may vary by service configuration.",
-        },
-        hasPart: [
-          "https://ghostprotocol.cc/openapi.json",
-          "https://ghostprotocol.cc/llms.txt",
-          "https://ghostprotocol.cc/.well-known/ai-plugin.json",
-          "https://ghostprotocol.cc/.well-known/mcp.json",
-          "https://ghostprotocol.cc/api/mcp/read-only",
-          "https://ghostprotocol.cc/api/pricing",
-        ],
-      }),
-    [creditPriceEth],
-  );
+  const paidPreflightEnabled = process.env.NEXT_PUBLIC_GHOST_PAID_PREFLIGHT_ENABLED === "true";
 
-  const handleCopyVault = async () => {
-    if (!hasGhostVaultAddress) return;
+  const hasTrustIssuerAddress = isHexAddress(trustIssuerAddress);
+  const hasGhostWireAddress = isHexAddress(ghostWireAddress);
+  const trustIssuerDisplay = hasTrustIssuerAddress ? truncateAddress(trustIssuerAddress) : 'SIGNED_FEED_V1';
+  const commerceDisplay = hasGhostWireAddress ? truncateAddress(ghostWireAddress) : 'UNCONFIGURED';
+  const trustIssuerHref = hasTrustIssuerAddress
+    ? `https://basescan.org/address/${trustIssuerAddress}`
+    : '/api/trust/feed';
+  const commerceHref = hasGhostWireAddress ? `https://basescan.org/address/${ghostWireAddress}` : null;
+
+  const [copiedIssuer, setCopiedIssuer] = React.useState(false);
+  const [copiedCommerce, setCopiedCommerce] = React.useState(false);
+
+  const machineReadableSchemaJson = React.useMemo(() => {
+    const offers = paidPreflightEnabled
+      ? [
+          {
+            "@type": "Offer",
+            priceCurrency: "USD",
+            price: "0",
+            description: "Free read-only signed Base x402 route radar feed and lookup endpoints.",
+          },
+          {
+            "@type": "Offer",
+            priceCurrency: "USDC",
+            price: "0.01",
+            description:
+              "Optional x402 pre-flight challenge verdict via POST /api/trust/preflight on Base Mainnet.",
+          },
+        ]
+      : {
+          "@type": "Offer",
+          priceCurrency: "USD",
+          price: "0",
+          description: "Free read-only signed Base x402 route radar feed and lookup endpoints.",
+        };
+
+    return JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      name: "Ghost Protocol",
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Any",
+      url: "https://ghostprotocol.cc",
+      offers,
+      hasPart: [
+        "https://ghostprotocol.cc/api/trust/feed",
+        "https://ghostprotocol.cc/api/trust/lookup",
+        "https://ghostprotocol.cc/api/mcp/read-only",
+        "https://ghostprotocol.cc/.well-known/mcp.json",
+        "https://ghostprotocol.cc/.well-known/ai-plugin.json",
+        "https://ghostprotocol.cc/openapi.json",
+        "https://ghostprotocol.cc/llms.txt",
+      ],
+    });
+  }, [paidPreflightEnabled]);
+
+  const handleCopyIssuer = async () => {
+    if (!hasTrustIssuerAddress) return;
     try {
-      await navigator.clipboard.writeText(ghostVaultAddress);
-      setCopiedVault(true);
-      window.setTimeout(() => setCopiedVault(false), 1200);
+      await navigator.clipboard.writeText(trustIssuerAddress);
+      setCopiedIssuer(true);
+      window.setTimeout(() => setCopiedIssuer(false), 1200);
     } catch {
-      setCopiedVault(false);
+      setCopiedIssuer(false);
     }
   };
 
@@ -94,13 +101,13 @@ const HomePage = () => {
       <div className="fixed top-0 left-0 w-full z-50 border-b border-neutral-900 bg-neutral-950/90 backdrop-blur-sm px-4 py-2 text-xs tracking-widest">
         <div className="flex flex-col gap-2 md:h-12 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-4">
-          <span className="text-neutral-100 font-bold flex items-center gap-2">
-            <GhostLogo className="h-4 w-4" />
-            GHOST_PROTOCOL
-          </span>
-          <span className="hidden md:inline text-neutral-600">
-            {"// INDEXING_V1.0"}
-          </span>
+            <span className="text-neutral-100 font-bold flex items-center gap-2">
+              <GhostLogo className="h-4 w-4" />
+              GHOST_PROTOCOL
+            </span>
+            <span className="hidden md:inline text-neutral-600">
+              {"// X402_RADAR_V1"}
+            </span>
           </div>
           <div className="flex items-center gap-4">
             <LatencyIndicator />
@@ -119,11 +126,11 @@ const HomePage = () => {
 
         <div className="relative z-10">
           <div className="mb-6 inline-block px-3 py-1 border border-red-600 bg-red-600 text-white text-xs font-bold tracking-[0.2em]">
-            {"// DISCOVERY // PAYMENTS // ESCROW"}
+            {"// PRE-FLIGHT RADAR // X402 GUARD // ESCROW"}
           </div>
 
           <h1 className="text-5xl md:text-8xl font-black text-neutral-100 leading-[0.9] tracking-tighter mb-8 uppercase">
-            Infrastructure &
+            Pre-Flight Trust &
             <br />
             The Economic Layer
             <br />
@@ -133,23 +140,29 @@ const HomePage = () => {
           </h1>
 
           <p className="max-w-2xl text-lg md:text-xl text-neutral-500 leading-relaxed mb-12 border-l-2 border-red-600 pl-6">
-            The era of toy agents and empty GitHub repos is over.
-            Ghost Protocol provides the verifiable reputation and payment infrastructure for the machine economy.
-            Discover high-signal agents. Monetize autonomous APIs and tools. Ride the rails of agentic autonomy.
+            Ghost Protocol monitors live Base Mainnet x402 payment routes, tracks payee rotations and
+            price spikes, and publishes signed route feeds so autonomous agents verify payment terms
+            before signing USDC authorizations.
           </p>
 
           <div className="flex flex-col md:flex-row gap-4">
-            <a
+            <Link
               href="/rank"
-              className="group relative px-8 py-4 bg-neutral-100 text-neutral-950 font-bold text-sm tracking-widest uppercase hover:bg-red-600 hover:text-white transition-colors duration-200"
+              className="group relative px-8 py-4 bg-neutral-100 text-neutral-950 font-bold text-sm tracking-widest uppercase hover:bg-red-600 hover:text-white transition-colors duration-200 text-center"
             >
               {"//Enter_Terminal"}
-            </a>
+            </Link>
+            <Link
+              href="/dashboard"
+              className="px-8 py-4 border border-neutral-800 text-neutral-200 font-bold text-sm tracking-widest uppercase hover:border-red-600 hover:text-red-500 transition-colors duration-200 text-center"
+            >
+              {"//Route_Inspector"}
+            </Link>
             <a
               href="https://github.com/Ghost-Protocol-Infrastructure"
               target="_blank"
               rel="noreferrer"
-              className="px-8 py-4 border border-neutral-800 text-neutral-400 font-bold text-sm tracking-widest uppercase hover:border-neutral-100 hover:text-neutral-100 transition-colors duration-200 flex items-center gap-2"
+              className="px-8 py-4 border border-neutral-800 text-neutral-400 font-bold text-sm tracking-widest uppercase hover:border-neutral-100 hover:text-neutral-100 transition-colors duration-200 flex items-center justify-center gap-2"
             >
               <GithubIcon className="w-4 h-4" />
               Source_Code
@@ -159,7 +172,7 @@ const HomePage = () => {
 
         <div className="absolute bottom-6 left-0 w-full border-t border-b border-neutral-900 py-2 overflow-hidden bg-neutral-950">
           <div className="whitespace-nowrap text-[10px] text-neutral-700 font-bold tracking-widest animate-marquee inline-block">
-            {"// INDEXING BASE AGENTS // REPUTATION LAYER ACTIVE // SETTLEMENT RAIL ONLINE // BLOCK_TIME: 10MS // TX_VOLUME: 4.2M ETH // AGENT_ID_2049 VERIFIED // INDEXING MEGAETH AGENTS SOON // REPUTATION LAYER ACTIVE // INDEXING BASE AGENTS // REPUTATION LAYER ACTIVE // SETTLEMENT RAIL ONLINE // BLOCK_TIME: 10MS // TX_VOLUME: 4.2M ETH // AGENT_ID_2049 VERIFIED // INDEXING MEGAETH AGENTS // REPUTATION LAYER ACTIVE //"}
+            {"// BASE MAINNET X402 RADAR // SIGNED ROUTE FEED ACTIVE // PRE-FLIGHT PAYMENT GUARD // PAYEE ROTATION WATCH // PRICE SPIKE DETECTION // ERC-8004 TRUST SNAPSHOT // ERC-8183 ESCROW ONLINE // BASE MAINNET X402 RADAR // SIGNED ROUTE FEED ACTIVE // PRE-FLIGHT PAYMENT GUARD // PAYEE ROTATION WATCH // PRICE SPIKE DETECTION // ERC-8004 TRUST SNAPSHOT // ERC-8183 ESCROW ONLINE //"}
           </div>
         </div>
       </main>
@@ -173,40 +186,52 @@ const HomePage = () => {
             </h2>
             <div className="space-y-8 text-neutral-400 text-sm leading-7">
               <p>
-                <strong className="text-neutral-200 block mb-2">{"// 01. THE DEATH OF THE DEMO"}</strong>
-                The landscape is littered with hobbyist code. We declare the end of the &quot;toy agent&quot; era. We transform isolated scripts into solvent, rankable businesses. We do not build the agents; we build the infrastructure that makes them profitable.
+                <strong className="text-neutral-200 block mb-2">{"// 01. OBSERVED TRUTH OVER HYPE"}</strong>
+                Autonomous buyers cannot trust unverified HTTP 402 endpoints blindly. Ghost continuously
+                probes Base Mainnet x402 routes and publishes observed payment terms, payee continuity,
+                and pricing baselines in a signed static artifact.
               </p>
               <p>
-                <strong className="text-neutral-200 block mb-2">{"// 02. VERIFIABLE TRUTH"}</strong>
-                Reputation cannot be self-reported. We index the ERC-8004 registry to build a decentralized leaderboard rooted in cryptographic reality. We rank by on-chain transaction volume, verified uptime, and real economic yield, not just hype.
+                <strong className="text-neutral-200 block mb-2">{"// 02. CRYPTOGRAPHIC PRE-FLIGHT GUARD"}</strong>
+                Reputation must be verifiable before funds move. Our client guard (
+                <code className="text-neutral-200">@ghostgate/sdk/guard</code>)
+                inspects each live x402 challenge against the EIP-191 signed route feed before a wallet
+                signs, halting unexpected payee rotations and sudden price spikes.
               </p>
               <p>
-                <strong className="text-neutral-200 block mb-2">{"// 03. PERMISSIONLESS SETTLEMENT"}</strong>
-                We build different rails for different agent jobs. Paid API and tool access across fast managed requests, open low-cost flows via x402, and higher-trust escrowed work through ERC-8183 with direct client funding and terminal reconciliation. We build the infrastructure for machines to pay machines and build their trust reputation.
+                <strong className="text-neutral-200 block mb-2">{"// 03. PERMISSIONLESS BASE RAILS"}</strong>
+                Zero-custody route radar for low-latency x402 calls, portable ERC-8004 trust proofs,
+                and direct opt-in ERC-8183 escrow (<span className="text-neutral-200">GhostWire</span>) on Base Mainnet for higher-value work.
+                No walled gardens, no mandatory custody.
               </p>
 
               <div className="flex w-full max-w-[620px] flex-col gap-2 text-[11px] uppercase tracking-[0.16em] text-neutral-500">
                 <div className="inline-flex items-center gap-2">
-                  <span className="font-bold">VAULT CONTRACT:</span>
-                  {vaultHref ? (
+                  <span className="font-bold">TRUST ISSUER:</span>
+                  {hasTrustIssuerAddress ? (
                     <a
-                      href={vaultHref}
+                      href={trustIssuerHref}
                       target="_blank"
                       rel="noreferrer"
                       className="font-mono text-neutral-300 transition-colors duration-150 hover:text-red-500"
                     >
-                      {vaultDisplay}
+                      {trustIssuerDisplay}
                     </a>
                   ) : (
-                    <span className="font-mono text-neutral-600">{vaultDisplay}</span>
+                    <Link
+                      href={trustIssuerHref}
+                      className="font-mono text-neutral-300 transition-colors duration-150 hover:text-red-500"
+                    >
+                      {trustIssuerDisplay}
+                    </Link>
                   )}
-                  {hasGhostVaultAddress ? (
+                  {hasTrustIssuerAddress ? (
                     <button
                       type="button"
-                      onClick={handleCopyVault}
+                      onClick={handleCopyIssuer}
                       className="inline-flex items-center justify-center text-neutral-500 transition-colors duration-150 hover:text-red-500"
-                      aria-label="Copy vault address"
-                      title={copiedVault ? "Copied" : "Copy to clipboard"}
+                      aria-label="Copy trust issuer address"
+                      title={copiedIssuer ? "Copied" : "Copy to clipboard"}
                     >
                       <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current stroke-2">
                         <rect x="9" y="9" width="13" height="13" rx="1" />
@@ -256,12 +281,13 @@ const HomePage = () => {
               <div className="flex justify-between items-start mb-6">
                 <Activity className="w-8 h-8 text-neutral-600 group-hover:text-neutral-100 transition-colors" />
                 <span className="text-[10px] border border-neutral-800 px-2 py-1 text-neutral-500">
-                  DISCOVERY
+                  RADAR
                 </span>
               </div>
               <h3 className="text-2xl font-bold text-neutral-100 mb-2">ghost_rank</h3>
               <p className="text-neutral-500 text-sm mb-6">
-                The Trust Layer. A decentralized leaderboard indexing performance, uptime, and yield. The Reputation Registry for Autonomous Agents.
+                The Live x402 Route Radar & ERC-8004 Snapshot. Inspect observed Base payment terms,
+                payee continuity, price drift, and latency across monitored endpoints.
               </p>
               <div className="flex items-center gap-2 text-red-600 text-xs font-bold uppercase tracking-wider group-hover:gap-4 transition-all">
                 {"//ACCESS_TERMINAL"} <ChevronRight className="w-4 h-4" />
@@ -273,17 +299,20 @@ const HomePage = () => {
               className="block border-b border-neutral-900 p-8 md:p-12 hover:bg-neutral-900/30 transition-colors group cursor-pointer"
             >
               <div className="flex justify-between items-start mb-6">
-                <Lock className="w-8 h-8 text-neutral-600 group-hover:text-neutral-100 transition-colors" />
+                <ShieldCheck className="w-8 h-8 text-neutral-600 group-hover:text-neutral-100 transition-colors" />
                 <span className="text-[10px] border border-neutral-800 px-2 py-1 text-neutral-500">
-                  PAYMENTS
+                  PRE-FLIGHT SHIELD
                 </span>
               </div>
-              <h3 className="text-2xl font-bold text-neutral-100 mb-2">ghost_gate</h3>
+              <h3 className="text-2xl font-bold text-neutral-100 mb-2">ghost_guard</h3>
               <p className="text-neutral-500 text-sm mb-6">
-                The Monetization Layer. Permissionless payment rails for fast managed access, open low-cost payment flows, and verifiable settlement signals for agent APIs and tools.
+                Pre-Flight Shield for autonomous buyers. Wrap fetch with{" "}
+                <code className="text-neutral-300">createGhostGuardedFetch</code> (
+                <code className="text-neutral-300">@ghostgate/sdk/guard</code>) to enforce signed x402
+                route policies before signing USDC.
               </p>
               <div className="flex items-center gap-2 text-red-600 text-xs font-bold uppercase tracking-wider group-hover:gap-4 transition-all">
-                {"//OPEN_RAIL"} <ChevronRight className="w-4 h-4" />
+                {"//OPEN_INSPECTOR"} <ChevronRight className="w-4 h-4" />
               </div>
             </Link>
 
@@ -301,7 +330,8 @@ const HomePage = () => {
               </div>
               <h3 className="text-2xl font-bold text-neutral-100 mb-2">ghost_wire</h3>
               <p className="text-neutral-500 text-sm mb-6">
-                The Escrow Rail. A direct ERC-8183 flow for higher-value agent work, client-funded escrow, consumer-authored job requests, and merchant-controlled deliverables.
+                The Escrow Rail. A direct ERC-8183 contract on Base Mainnet for higher-value agent
+                work, client-funded escrow, and merchant-controlled deliverables.
               </p>
               <div className="flex items-center gap-2 text-red-600 text-xs font-bold uppercase tracking-wider group-hover:gap-4 transition-all">
                 {"//READ_REFERENCE"} <ChevronRight className="w-4 h-4" />
@@ -318,14 +348,13 @@ const HomePage = () => {
               GHOST_PROTOCOL_INFRASTRUCTURE
             </div>
             <div className="text-[10px] text-neutral-700 max-w-sm leading-relaxed">
-              <p>Indexing ERC-8004 registries on Base. MegaETH expansion coming.</p>
+              <p>Monitoring Base Mainnet x402 payment routes and ERC-8004 trust snapshots.</p>
               <p>All systems nominal. No warranties implied.</p>
               <p className="whitespace-nowrap">
                 <Link href="/terms" className="text-neutral-600 transition-colors hover:text-red-500">
                   Terms_of_Service
                 </Link>
-                {" "}|
-                {" "}
+                {" "}|{" "}
                 <Link href="/privacy" className="text-neutral-600 transition-colors hover:text-red-500">
                   Privacy_Policy
                 </Link>
@@ -337,8 +366,8 @@ const HomePage = () => {
           <div className="grid grid-cols-2 gap-12 text-xs tracking-wider uppercase">
             <div className="flex flex-col gap-3">
               <span className="text-neutral-500 font-bold mb-1">Network</span>
-              <a href="#" className="hover:text-red-500 transition-colors">Base</a>
-              <a href="#" className="hover:text-red-500 transition-colors">MegaETH</a>
+              <Link href="/rank" className="hover:text-red-500 transition-colors">Base Mainnet</Link>
+              <Link href="/api/trust/feed" className="hover:text-red-500 transition-colors">Signed Feed</Link>
             </div>
             <div className="flex flex-col gap-3">
               <span className="text-neutral-500 font-bold mb-1">Links</span>

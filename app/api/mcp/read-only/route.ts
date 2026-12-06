@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { loadStaticRouteFeedArtifact, lookupRoutesInStaticFeed } from "@/lib/x402-route-feed-artifact";
 
 export const runtime = "nodejs";
 
@@ -82,6 +83,18 @@ const TOOL_DEFINITIONS = [
         job_id: { type: "string", description: "GhostWire job id (example: wj_...)." },
       },
       required: ["job_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "check_x402_route",
+    description: "Inspect observed x402 payment terms, payee stability, price drift, and handshake latency from Ghost's pre-signed static route feed (zero DB latency).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        route: { type: "string", description: "HTTPS x402 endpoint URL or search keyword. Omit to list top monitored x402 routes." },
+        limit: { type: "integer", minimum: 1, maximum: 50, default: 25 },
+      },
       additionalProperties: false,
     },
   },
@@ -384,6 +397,36 @@ const handleToolCall = async (
   if (toolName === "get_payment_requirements") return toolGetPaymentRequirements(args, context);
   if (toolName === "get_wire_quote") return toolGetWireQuote(args, context);
   if (toolName === "get_wire_job_status") return toolGetWireJobStatus(args, context);
+  if (toolName === "check_x402_route") {
+    const loaded = await loadStaticRouteFeedArtifact();
+    const routeQuery = normalizeString(args.route);
+    const limit = clampInteger(args.limit, 25, 1, 50);
+    if (!routeQuery) {
+      return toToolResponse({
+        feedSequence: loaded.artifact.payload.sequence,
+        feedIssuedAt: loaded.artifact.payload.issuedAt,
+        feedExpiresAt: loaded.artifact.payload.expiresAt,
+        feedIsExpired: loaded.isExpired,
+        totalRoutes: loaded.artifact.payload.totalRoutes,
+        liveObservedRoutes: loaded.artifact.payload.liveObservedRoutes,
+        routes: loaded.artifact.payload.routes.slice(0, limit),
+      });
+    }
+    const found = lookupRoutesInStaticFeed({
+      artifact: loaded.artifact,
+      byUrl: loaded.byUrl,
+      routeOrQuery: routeQuery,
+    });
+    return toToolResponse({
+      feedSequence: loaded.artifact.payload.sequence,
+      feedIssuedAt: loaded.artifact.payload.issuedAt,
+      feedExpiresAt: loaded.artifact.payload.expiresAt,
+      feedIsExpired: loaded.isExpired,
+      exactCanonicalUrl: found.exactCanonicalUrl,
+      matchCount: found.matches.length,
+      matches: found.matches.slice(0, limit),
+    });
+  }
   throw new Error(`Unsupported tool '${toolName}'.`);
 };
 

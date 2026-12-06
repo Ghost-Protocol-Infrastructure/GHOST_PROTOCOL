@@ -18,11 +18,6 @@ on:
         required: false
         default: "100"
         type: string
-  schedule:
-    # GitHub Actions scheduled workflows are best-effort and support a minimum
-    # interval of once every 5 minutes. Offset away from the top of the hour
-    # to reduce delay during common high-load windows.
-    - cron: "4-59/5 * * * *"
 
 permissions:
   contents: read
@@ -55,6 +50,10 @@ jobs:
           if [ "${base_url}" = "https://ghostprotocol.cc" ]; then
             base_url="https://www.ghostprotocol.cc"
           fi
+          if [[ "${base_url}" != "https://www.ghostprotocol.cc" && "${base_url}" != "https://ghostprotocol.cc" ]]; then
+            echo "Refusing to send operator credentials to non-production base_url: ${base_url}" >&2
+            exit 1
+          fi
 
           max_batch_size="${MAX_BATCH_SIZE_INPUT:-20}"
           reconcile_limit="${RECONCILE_LIMIT_INPUT:-100}"
@@ -76,6 +75,8 @@ jobs:
               set +e
               http_code="$(curl -sS -o "${response_file}" -w '%{http_code}' \
                 -X "${method}" \
+                --proto '=https' \
+                --max-redirs 0 \
                 --connect-timeout 10 \
                 --max-time 90 \
                 -H "Authorization: Bearer ${SETTLEMENT_SECRET}" \

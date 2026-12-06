@@ -13,8 +13,6 @@ on:
         required: false
         default: "1000000000000000"
         type: string
-  schedule:
-    - cron: "11 * * * *"
 
 permissions:
   contents: read
@@ -52,6 +50,10 @@ jobs:
           if [ "${base_url}" = "https://ghostprotocol.cc" ]; then
             base_url="https://www.ghostprotocol.cc"
           fi
+          if [[ "${base_url}" != "https://www.ghostprotocol.cc" && "${base_url}" != "https://ghostprotocol.cc" ]]; then
+            echo "Refusing to send operator credentials to non-production base_url: ${base_url}" >&2
+            exit 1
+          fi
 
           threshold="${BALANCE_THRESHOLD_WEI_INPUT:-1000000000000000}"
           health_url="${base_url}/api/admin/settlement/operator-health?thresholdWei=${threshold}"
@@ -68,6 +70,8 @@ jobs:
               echo "Attempt ${attempt}/${max_attempts}: checking settlement operator health via ${url}"
               set +e
               http_code="$(curl -sS -o "${response_file}" -w '%{http_code}' \
+                --proto '=https' \
+                --max-redirs 0 \
                 --connect-timeout 10 \
                 --max-time 60 \
                 -H "Authorization: Bearer ${SETTLEMENT_SECRET}" \

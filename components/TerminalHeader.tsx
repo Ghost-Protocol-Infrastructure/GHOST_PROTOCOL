@@ -35,6 +35,12 @@ export default function TerminalHeader({ title, className = "" }: TerminalHeader
           >
             /rank
           </Link>
+          <Link
+            href="/dashboard"
+            className="text-[10px] font-regular tracking-[0.2em] text-neutral-500 transition hover:text-red-500"
+          >
+            /dashboard
+          </Link>
         </nav>
       </div>
       <div className="flex items-center gap-4">

@@ -50,6 +50,10 @@
       "types": "./dist/fulfillment.d.ts",
       "import": "./dist/fulfillment.js"
     },
+    "./guard": {
+      "types": "./dist/guard.d.ts",
+      "import": "./dist/guard.js"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {

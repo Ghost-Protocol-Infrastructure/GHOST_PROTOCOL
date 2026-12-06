@@ -3,6 +3,7 @@ import { createPublicClient, getAddress, http, type AbiEvent, type Address, type
 import { base, baseSepolia } from "viem/chains";
 import { GHOST_CREDIT_PRICE_WEI, GHOST_PREFERRED_CHAIN_ID, GHOST_VAULT_ABI, GHOST_VAULT_ADDRESS } from "@/lib/constants";
 import { getCreditBalance, getHistoricalCreditSyncCursor, syncDeposits } from "@/lib/db";
+import { expressDeprecatedResponse, isLegacyExpressAdmissionsEnabled } from "@/lib/legacy-admissions-gate";
 
 export const runtime = "nodejs";
 
@@ -465,6 +466,7 @@ const syncCreditsForUser = async (
 };
 
 const handle = async (request: NextRequest): Promise<NextResponse> => {
+  if (!isLegacyExpressAdmissionsEnabled()) return expressDeprecatedResponse();
   const userAddress = await parseUserAddress(request);
   if (!userAddress) {
     return json({ error: "userAddress is required", code: 400 }, 400);

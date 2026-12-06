@@ -1,20 +1,16 @@
-﻿import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
+﻿import { PrismaClient } from "@prisma/client";
+import { bootstrapPostgresEnv } from "../lib/postgres-env";
 import { buildSnapshotRetentionPlan, normalizeSnapshotRetentionOptions } from "../lib/snapshot-retention";
 
-const retentionDatabaseUrl =
-  process.env.SCORE_SNAPSHOT_RETENTION_DATABASE_URL ??
-  process.env.POSTGRES_PRISMA_URL ??
-  process.env.POSTGRES_URL_NON_POOLING;
+const postgresEnv = bootstrapPostgresEnv();
+const retentionDatabaseUrl = process.env.SCORE_SNAPSHOT_RETENTION_DATABASE_URL?.trim() || postgresEnv.directUrl;
 
 const prisma = new PrismaClient({
-  datasources: retentionDatabaseUrl
-    ? {
-        db: {
-          url: retentionDatabaseUrl,
-        },
-      }
-    : undefined,
+  datasources: {
+    db: {
+      url: retentionDatabaseUrl,
+    },
+  },
 });
 
 type VacuumMode = "none" | "analyze" | "full";

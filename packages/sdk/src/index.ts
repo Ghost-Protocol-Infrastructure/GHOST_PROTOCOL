@@ -24,6 +24,7 @@ import type { GhostFulfillmentMerchantConfig, VerifiedFulfillmentTicket } from "
 import { GhostFulfillmentMerchant } from "./fulfillment.js";
 
 export * from "./fulfillment.js";
+export * from "./guard.js";
 
 export type GhostAgentConfig = {
   apiKey?: string;

@@ -48,7 +48,11 @@
     "postinstall": "prisma generate",
     "prepare": "husky",
     "db:retention:snapshots": "npx tsx scripts/prune-score-snapshots.ts",
-    "db:footprint": "npx tsx scripts/report-db-footprint.ts"
+    "db:footprint": "npx tsx scripts/report-db-footprint.ts",
+    "sample:x402-routes": "npx tsx scripts/sample-x402-routes.ts",
+    "batch:hourly": "npx tsx scripts/run-hourly-batch.ts",
+    "audit:legacy-cutover": "npx tsx scripts/audit-legacy-cutover.ts",
+    "test:phase1to3": "npx tsx test/phase1to3-vending-machine.test.ts"
   },
   "dependencies": {
     "@openzeppelin/contracts": "^5.4.0",

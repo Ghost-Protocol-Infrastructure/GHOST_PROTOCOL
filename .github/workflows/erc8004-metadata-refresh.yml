@@ -11,8 +11,6 @@ on:
         options:
           - bounded
           - full
-  schedule:
-    - cron: "50 */6 * * *"
 
 permissions:
   contents: read

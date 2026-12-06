@@ -965,3 +965,140 @@ model WireWebhookOutbox {
   @@index([deliveryStatus, nextAttemptAt])
   @@index([wireJobId, createdAt])
 }
+
+
+enum X402RouteDiscoverySource {
+  CDP_CATALOG
+  ERC8004_CARD
+  MANUAL
+}
+
+enum X402RouteHealthStatus {
+  OBSERVED_OK
+  PAYEE_ROTATED
+  PRICE_SPIKE
+  UNREACHABLE
+  INVALID_CHALLENGE
+}
+
+enum X402PreflightPurchaseState {
+  RESERVED
+  SETTLED
+  AMBIGUOUS
+  FAILED
+}
+
+model MonitoredX402Route {
+  id                     String                   @id @default(cuid())
+  routeKey               String                   @unique
+  canonicalUrl           String
+  method                 String                   @default("GET")
+  scheme                 String                   @default("exact")
+  x402Version            Int                      @default(1)
+  chainId                Int                      @default(8453)
+  networkLabel           String                   @default("base")
+  asset                  String                   @default("USDC")
+  assetAddress           String?
+  offerIdentity          String                   @default("default")
+  discoverySource        X402RouteDiscoverySource @default(CDP_CATALOG)
+  agentId                String?
+  title                  String?
+  description            String?
+  currentPayTo           String?
+  previousPayTo          String?
+  payToRotatedAt         DateTime?
+  payToCooldownUntil     DateTime?
+  latestPriceAtomic      String?
+  median7dPriceAtomic    String?
+  sampleCount7d          Int                      @default(0)
+  priceDriftBps          Int?
+  priceSpikeDetectedAt   DateTime?
+  healthStatus           X402RouteHealthStatus    @default(UNREACHABLE)
+  lastHttpStatus         Int?
+  lastLatencyMs          Int?
+  lastErrorCode          String?
+  lastAttemptAt          DateTime?
+  lastValidObservationAt DateTime?
+  isActive               Boolean                  @default(true)
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+
+  observations X402RouteObservation[]
+
+  @@index([isActive, lastValidObservationAt])
+  @@index([agentId])
+  @@index([currentPayTo])
+  @@index([healthStatus])
+}
+
+model X402RouteObservation {
+  id              String   @id @default(cuid())
+  routeId         String
+  hourWindow      DateTime
+  observedAt      DateTime @default(now())
+  expiresAt       DateTime
+  x402Version     Int?
+  httpStatus      Int?
+  latencyMs       Int?
+  payTo           String?
+  priceAtomic     String?
+  assetAddress    String?
+  challengeDigest String?
+  ok              Boolean  @default(false)
+  errorCode       String?
+
+  route MonitoredX402Route @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@unique([routeId, hourWindow])
+  @@index([expiresAt])
+  @@index([routeId, observedAt])
+}
+
+model X402RouteFeedState {
+  id             String    @id @default("singleton")
+  sequence       Int       @default(0)
+  keyId          String    @default("ghost-trust-v1")
+  issuerAddress  String?
+  issuedAt       DateTime?
+  expiresAt      DateTime?
+  artifactHash   String?
+  signature      String?
+  leaseOwner     String?
+  leaseExpiresAt DateTime?
+  updatedAt      DateTime  @updatedAt
+}
+
+model X402PreflightQuotaWindow {
+  billingMonth   String   @id
+  reservedSlots  Int      @default(0)
+  settledSlots   Int      @default(0)
+  ambiguousSlots Int      @default(0)
+  maxSlots       Int      @default(900)
+  updatedAt      DateTime @updatedAt
+}
+
+model X402PreflightPurchase {
+  id                String                     @id @default(cuid())
+  purchaseId        String                     @unique
+  billingMonth      String
+  quotaSlot         Int
+  state             X402PreflightPurchaseState @default(RESERVED)
+  chainId           Int
+  assetAddress      String
+  payerAddress      String
+  authNonce         String
+  requestDigest     String
+  snapshotSequence  Int
+  paymentHeaderHash String
+  settlementTxHash  String?
+  verdictPayload    Json?
+  verdictSignature  String?
+  verdictHash       String?
+  lastError         String?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+
+  @@unique([chainId, assetAddress, payerAddress, authNonce])
+  @@index([payerAddress, requestDigest])
+  @@index([billingMonth, state])
+}

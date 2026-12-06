@@ -18,8 +18,6 @@ on:
         required: false
         default: "25"
         type: string
-  schedule:
-    - cron: "*/5 * * * *"
 
 permissions:
   contents: read
@@ -52,6 +50,10 @@ jobs:
           if [ "${base_url}" = "https://ghostprotocol.cc" ]; then
             base_url="https://www.ghostprotocol.cc"
           fi
+          if [[ "${base_url}" != "https://www.ghostprotocol.cc" && "${base_url}" != "https://ghostprotocol.cc" ]]; then
+            echo "Refusing to send operator credentials to non-production base_url: ${base_url}" >&2
+            exit 1
+          fi
 
           workflow_limit="${WORKFLOW_LIMIT_INPUT:-25}"
           webhook_limit="${WEBHOOK_LIMIT_INPUT:-25}"
@@ -73,6 +75,8 @@ jobs:
               set +e
               http_code="$(curl -sS -o "${response_file}" -w '%{http_code}' \
                 -X POST \
+                --proto '=https' \
+                --max-redirs 0 \
                 --connect-timeout 10 \
                 --max-time 90 \
                 -H "Authorization: Bearer ${GHOSTWIRE_OPERATOR_SECRET}" \

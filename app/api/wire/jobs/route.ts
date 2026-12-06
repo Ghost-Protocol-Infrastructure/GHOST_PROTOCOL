@@ -2,6 +2,11 @@ import { NextRequest } from "next/server";
 import { type WireContractState } from "@prisma/client";
 import { parsePositiveIntBounded } from "@/lib/fulfillment-route";
 import { prisma } from "@/lib/db";
+import { getGhostWireContractDetails } from "@/lib/ghostwire-direct";
+import {
+  ghostWireAdmissionsPausedResponse,
+  isGhostWireOperatorAdmissionsEnabled,
+} from "@/lib/legacy-admissions-gate";
 import { GhostWireProviderAttributionError, resolveGhostWireProviderAttribution } from "@/lib/ghostwire-attribution";
 import { buildGhostWireDeliverableSummary } from "@/lib/ghostwire-deliverable";
 import { evaluateGhostWireExecutionPolicy } from "@/lib/ghostwire-exec-policy";
@@ -97,6 +102,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isGhostWireOperatorAdmissionsEnabled()) {
+    return ghostWireAdmissionsPausedResponse(getGhostWireContractDetails(8453).contractAddress, 8453);
+  }
   const parsed = await parseGhostWireJsonBody(request);
   if (!parsed.ok) {
     return ghostWireJson(

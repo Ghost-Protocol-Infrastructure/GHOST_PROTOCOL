@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ghost Protocol API",
-    "version": "1.0.0",
-    "description": "Machine-readable API surface for GhostRank discovery and GhostGate access."
+    "version": "2.0.0",
+    "description": "Machine-readable API surface for Ghost Protocol's Base Mainnet x402 Pre-Flight Route Radar, signed static route feed, ERC-8004 trust snapshot, and read-only MCP endpoint."
   },
   "servers": [
     {
@@ -11,13 +11,137 @@
     }
   ],
   "paths": {
+    "/api/trust/feed": {
+      "get": {
+        "summary": "Fetch the EIP-191 signed static Base Mainnet x402 route feed",
+        "description": "Zero-DB endpoint serving the latest signed ghost-route-feed/v1 artifact containing observed x402 HTTP 402 payment terms, payee stability, 7-day price baselines, and handshake health.",
+        "operationId": "getTrustRouteFeed",
+        "responses": {
+          "200": {
+            "description": "Signed route feed envelope with freshness metadata and routes array"
+          }
+        }
+      }
+    },
+    "/api/trust/lookup": {
+      "get": {
+        "summary": "Stateless lookup of one or more Base x402 routes in the signed feed",
+        "description": "Zero-DB exact canonical URL or keyword lookup against the pre-signed static route feed artifact.",
+        "operationId": "lookupTrustRoute",
+        "parameters": [
+          {
+            "name": "route",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "HTTPS x402 endpoint URL or search term (alias: q)."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Search query alias for route."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching route entries and feed freshness metadata"
+          },
+          "400": {
+            "description": "Missing route/q query parameter"
+          }
+        }
+      }
+    },
+    "/api/trust/preflight": {
+      "post": {
+        "summary": "Challenge-bound pre-flight verdict for an x402 payment challenge (gated)",
+        "description": "Evaluates a live x402 payment challenge against the signed route feed and returns a signed ghost-preflight-verdict/v1 (ALLOW / HOLD / STOP). Disabled (503) in Free Radar mode on non-commercial hosting; when commercial deployment gates are enabled, requires an x402 $0.01 USDC (10000 atomic) payment on Base Mainnet (eip155:8453).",
+        "operationId": "postTrustPreflight",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "resource",
+                  "chainId",
+                  "assetAddress",
+                  "payTo",
+                  "amountAtomic"
+                ],
+                "properties": {
+                  "resource": {
+                    "type": "string",
+                    "description": "Canonical HTTPS URL of the x402 resource."
+                  },
+                  "method": {
+                    "type": "string",
+                    "default": "GET"
+                  },
+                  "scheme": {
+                    "type": "string",
+                    "default": "exact"
+                  },
+                  "chainId": {
+                    "type": "integer",
+                    "example": 8453
+                  },
+                  "assetAddress": {
+                    "type": "string",
+                    "example": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+                  },
+                  "payTo": {
+                    "type": "string"
+                  },
+                  "amountAtomic": {
+                    "type": "string",
+                    "description": "USDC atomic amount (6 decimals)."
+                  },
+                  "buyerCapAtomic": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed challenge-bound pre-flight verdict (ALLOW / HOLD / STOP)"
+          },
+          "400": {
+            "description": "Invalid request payload"
+          },
+          "402": {
+            "description": "Payment Required ($0.01 USDC x402 challenge on Base Mainnet when commercial gates are enabled)"
+          },
+          "409": {
+            "description": "Idempotency body mismatch for already-settled payment nonce"
+          },
+          "429": {
+            "description": "Monthly zero-bill pre-flight quota exhausted"
+          },
+          "503": {
+            "description": "Paid pre-flight disabled in Free Radar mode (use GET /api/trust/feed or GET /api/trust/lookup)"
+          }
+        }
+      }
+    },
     "/api/mcp/read-only": {
       "get": {
         "summary": "Read-only MCP endpoint metadata",
         "operationId": "getMcpReadonlyMetadata",
         "responses": {
           "200": {
-            "description": "MCP server metadata and tool list"
+            "description": "MCP server metadata and tool list (including zero-DB check_x402_route)"
           }
         }
       },
@@ -44,7 +168,7 @@
                   },
                   "method": {
                     "type": "string",
-                    "example": "tools/list"
+                    "example": "tools/call"
                   },
                   "params": {
                     "type": "object"
@@ -67,7 +191,7 @@
     },
     "/api/agents": {
       "get": {
-        "summary": "List indexed agents",
+        "summary": "List archived Base Mainnet ERC-8004 snapshot agents",
         "operationId": "listAgents",
         "parameters": [
           {
@@ -117,7 +241,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Agent list payload"
+            "description": "Agent snapshot list payload"
           },
           "400": {
             "description": "Invalid query parameters"
@@ -125,9 +249,33 @@
         }
       }
     },
+    "/api/agents/{id}/trust": {
+      "get": {
+        "summary": "Fetch signed Portable Trust artifact (ghost-trust/v1) for an ERC-8004 agent",
+        "operationId": "getAgentPortableTrust",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed ghost-trust/v1 artifact"
+          },
+          "404": {
+            "description": "Agent or trust artifact not found"
+          }
+        }
+      }
+    },
     "/api/pricing": {
       "get": {
-        "summary": "Get authoritative GhostGate pricing and x402 metadata",
+        "summary": "Get pricing and x402 metadata",
         "operationId": "getPricingRequirements",
         "parameters": [
           {
@@ -136,12 +284,12 @@
             "schema": {
               "type": "string"
             },
-            "description": "Optional service slug for resolved per-service request cost."
+            "description": "Optional service slug."
           }
         ],
         "responses": {
           "200": {
-            "description": "Pricing metadata and optional resolved service cost"
+            "description": "Pricing and x402 metadata"
           },
           "400": {
             "description": "Invalid service slug"
@@ -151,7 +299,8 @@
     },
     "/api/gate/{service}": {
       "get": {
-        "summary": "Authorize access and consume credits",
+        "deprecated": true,
+        "summary": "Retired GhostGate Express authorization endpoint (returns 410 Gone by default)",
         "operationId": "gateAuthorizeGet",
         "parameters": [
           {
@@ -161,58 +310,17 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-ghost-sig",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-ghost-payload",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-ghost-credit-cost",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
-          "200": {
-            "description": "Authorized"
-          },
-          "400": {
-            "description": "Malformed auth"
-          },
-          "401": {
-            "description": "Invalid signature / service mismatch / expired"
-          },
-          "402": {
-            "description": "Insufficient credits"
-          },
-          "409": {
-            "description": "Replay detected"
-          },
-          "423": {
-            "description": "Service not live"
-          },
-          "429": {
-            "description": "Rate limited"
+          "410": {
+            "description": "GhostGate Express is retired. Use direct x402 guarded by @ghostgate/sdk/guard or ERC-8183 GhostWire."
           }
         }
       },
       "post": {
-        "summary": "Authorize access and consume credits",
+        "deprecated": true,
+        "summary": "Retired GhostGate Express authorization endpoint (returns 410 Gone by default)",
         "operationId": "gateAuthorizePost",
         "parameters": [
           {
@@ -222,53 +330,11 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-ghost-sig",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-ghost-payload",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-ghost-credit-cost",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
-          "200": {
-            "description": "Authorized"
-          },
-          "400": {
-            "description": "Malformed auth"
-          },
-          "401": {
-            "description": "Invalid signature / service mismatch / expired"
-          },
-          "402": {
-            "description": "Insufficient credits"
-          },
-          "409": {
-            "description": "Replay detected"
-          },
-          "423": {
-            "description": "Service not live"
-          },
-          "429": {
-            "description": "Rate limited"
+          "410": {
+            "description": "GhostGate Express is retired. Use direct x402 guarded by @ghostgate/sdk/guard or ERC-8183 GhostWire."
           }
         }
       }

@@ -1,18 +1,20 @@
-﻿import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
+﻿import { PrismaClient } from "@prisma/client";
+import { bootstrapPostgresEnv, getPrismaClientDatasourceOptions } from "../lib/postgres-env";
 
-const footprintDatabaseUrl =
-  process.env.DB_FOOTPRINT_DATABASE_URL ?? process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL_NON_POOLING;
+const postgresEnv = bootstrapPostgresEnv();
+const footprintDatabaseUrl = process.env.DB_FOOTPRINT_DATABASE_URL?.trim() || null;
 
-const prisma = new PrismaClient({
-  datasources: footprintDatabaseUrl
+const prisma = new PrismaClient(
+  footprintDatabaseUrl
     ? {
-        db: {
-          url: footprintDatabaseUrl,
+        datasources: {
+          db: {
+            url: footprintDatabaseUrl,
+          },
         },
       }
-    : undefined,
-});
+    : getPrismaClientDatasourceOptions(postgresEnv),
+);
 
 const main = async (): Promise<void> => {
   await prisma.$executeRawUnsafe(`SET statement_timeout = 60000`);

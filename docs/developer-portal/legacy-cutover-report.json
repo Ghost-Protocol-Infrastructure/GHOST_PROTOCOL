@@ -1,0 +1,530 @@
+{
+  "generatedAt": "2026-12-04T06:19:15.966Z",
+  "finalizedBaseBlock": {
+    "number": "65868617",
+    "hash": "0x9299cc3f7514164ecc002bcae9aa28de724b1a5b174975d0d1ac00e72e722f2e",
+    "timestampIso": "2026-12-04T06:01:39.000Z"
+  },
+  "ghostVaultOnchain": {
+    "contractAddress": "0x1D66Ae12b5fAe1C61EA81fD5F9550C1C0EB8Db55",
+    "ethBalanceWei": "452750000000000",
+    "ethBalance": "0.00045275",
+    "creditPriceWei": "10000000000000",
+    "maxTVLWei": "5000000000000000000",
+    "totalCreditBackingWei": "452750000000000",
+    "totalMerchantLiabilityWei": "0",
+    "accruedFeesWei": "72750000000000",
+    "unallocatedCreditPoolWei": "380000000000000",
+    "unallocatedCreditPoolEth": "0.00038",
+    "owner": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f",
+    "treasury": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f",
+    "depositsPaused": false,
+    "allocationsPaused": false
+  },
+  "dbReconciliation": {
+    "fulfillmentHoldsByState": [
+      {
+        "_count": 26,
+        "state": "EXPIRED"
+      },
+      {
+        "_count": 24,
+        "state": "CAPTURED"
+      }
+    ],
+    "creditWalletsCount": 14,
+    "positiveCreditWalletsCount": 6,
+    "totalUnspentCredits": 24,
+    "totalHeldCredits": 0,
+    "creditWallets": [
+      {
+        "walletAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "credits": 9,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "90000000000000",
+        "prepaidBackingEquivalentEth": "0.00009",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0xe55bd9d98b8fee7503f72d1718f56b954ba853a6",
+        "credits": 3,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "30000000000000",
+        "prepaidBackingEquivalentEth": "0.00003",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0xe650a173643fbca26f77168124d989a8ea1e7e4c",
+        "credits": 3,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "30000000000000",
+        "prepaidBackingEquivalentEth": "0.00003",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0x97425c8bc310746750e20fb7c7c9de35b55831ce",
+        "credits": 3,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "30000000000000",
+        "prepaidBackingEquivalentEth": "0.00003",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0x0e7155231838bc2f907f0c00818468492dc0cf08",
+        "credits": 3,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "30000000000000",
+        "prepaidBackingEquivalentEth": "0.00003",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0xfb780eadc45f140cb5ba46473491820e5b1961e6",
+        "credits": 3,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "30000000000000",
+        "prepaidBackingEquivalentEth": "0.00003",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0x38c4f2e216bcad4bcff70d7778de4fb72acbc8bc",
+        "credits": 0,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "0",
+        "prepaidBackingEquivalentEth": "0",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0x6d1f2814fc91971db8b58a124ebfeb8bc7504c6f",
+        "credits": 0,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "0",
+        "prepaidBackingEquivalentEth": "0",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0xf879f5e26aa52663887f97a51d3444afef8df3fc",
+        "credits": 0,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "0",
+        "prepaidBackingEquivalentEth": "0",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0xf0f6152c8b02a48a00c73c6dcac0c7748c0b4fbe",
+        "credits": 0,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "0",
+        "prepaidBackingEquivalentEth": "0",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0xd779ce46567d21b9918f24f0640ca5ad6058c893",
+        "credits": 0,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "0",
+        "prepaidBackingEquivalentEth": "0",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0x770c56ffb8f4e5e11450d56f0c70c4a4b7190e9a",
+        "credits": 0,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "0",
+        "prepaidBackingEquivalentEth": "0",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0x76d3fdc47f8bc6a7f133ac40ccdd35aea9ea59ef",
+        "credits": 0,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "0",
+        "prepaidBackingEquivalentEth": "0",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      },
+      {
+        "walletAddress": "0x1a276c9263899d0a5d90189feb4e99c1a62190b7",
+        "credits": 0,
+        "heldCredits": 0,
+        "prepaidBackingEquivalentWei": "0",
+        "prepaidBackingEquivalentEth": "0",
+        "onchainMerchantClaimableWei": "0",
+        "note": "GhostVault deposits purchase non-refundable credits; only merchantBalances[addr] is withdrawable via withdraw()."
+      }
+    ],
+    "merchantEarningsByMerchant": {
+      "0xf0f6152c8b02a48a00c73c6dcac0c7748c0b4fbe": {
+        "onchainClaimableWei": "0",
+        "byStatus": {
+          "CONFIRMED": {
+            "count": 297,
+            "grossWei": "2970000000000000",
+            "feeWei": "74250000000000",
+            "netWei": "2895750000000000"
+          },
+          "PENDING": {
+            "count": 1,
+            "grossWei": "10000000000000",
+            "feeWei": "250000000000",
+            "netWei": "9750000000000"
+          }
+        }
+      }
+    },
+    "rollupRowsCount": 90
+  },
+  "ghostWireReconciliation": {
+    "nonTerminalDbJobsCount": 17,
+    "webhookOutboxByStatus": [],
+    "jobs": [
+      {
+        "jobId": "wj_6261e3573fca4e0c8b23875323618780",
+        "chainId": 84532,
+        "dbContractState": "FUNDED",
+        "dbPublicState": "FUNDED",
+        "contractAddress": "0x30c03430d8f1eAFE7a6Ef302667Bf1FFc0F223a2",
+        "contractJobId": "3",
+        "principalAmount": "1000000",
+        "clientAddress": "0x38c4f2e216bcad4bcff70d7778de4fb72acbc8bc",
+        "providerAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "createdAt": "2026-03-11T04:20:40.238Z",
+        "workflowReconcileStatus": "FAILED",
+        "workflowManualReview": true,
+        "onchain": {
+          "statusCode": 1,
+          "statusName": "FUNDED",
+          "budgetAtomic": "1000000",
+          "expiredAtSec": "1773289240",
+          "isPastExpiry": true,
+          "client": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+          "provider": "0x40dD75406eB154980ec17fadbFAe4C6F841ac0FC",
+          "evaluator": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f"
+        }
+      },
+      {
+        "jobId": "wj_9b0b1e533c074ecf98175307128db8e5",
+        "chainId": 84532,
+        "dbContractState": "FUNDED",
+        "dbPublicState": "FUNDED",
+        "contractAddress": "0x30c03430d8f1eAFE7a6Ef302667Bf1FFc0F223a2",
+        "contractJobId": "4",
+        "principalAmount": "1000000",
+        "clientAddress": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+        "providerAddress": "0x40dD75406eB154980ec17fadbFAe4C6F841ac0FC",
+        "createdAt": "2026-03-11T04:52:34.873Z",
+        "workflowReconcileStatus": "FAILED",
+        "workflowManualReview": true,
+        "onchain": {
+          "statusCode": 1,
+          "statusName": "FUNDED",
+          "budgetAtomic": "1000000",
+          "expiredAtSec": "1773291154",
+          "isPastExpiry": true,
+          "client": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+          "provider": "0x40dD75406eB154980ec17fadbFAe4C6F841ac0FC",
+          "evaluator": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f"
+        }
+      },
+      {
+        "jobId": "wj_da3a9842d9234feb8d59cf7e8269e0c0",
+        "chainId": 84532,
+        "dbContractState": "FUNDED",
+        "dbPublicState": "FUNDED",
+        "contractAddress": "0x30c03430d8f1eAFE7a6Ef302667Bf1FFc0F223a2",
+        "contractJobId": "5",
+        "principalAmount": "1000000",
+        "clientAddress": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+        "providerAddress": "0x40dD75406eB154980ec17fadbFAe4C6F841ac0FC",
+        "createdAt": "2026-03-11T04:56:59.195Z",
+        "workflowReconcileStatus": "FAILED",
+        "workflowManualReview": true,
+        "onchain": {
+          "statusCode": 1,
+          "statusName": "FUNDED",
+          "budgetAtomic": "1000000",
+          "expiredAtSec": "1773291419",
+          "isPastExpiry": true,
+          "client": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+          "provider": "0x40dD75406eB154980ec17fadbFAe4C6F841ac0FC",
+          "evaluator": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f"
+        }
+      },
+      {
+        "jobId": "wj_19bb099ebc324ec6acf095b73a23742b",
+        "chainId": 84532,
+        "dbContractState": "FUNDED",
+        "dbPublicState": "FUNDED",
+        "contractAddress": "0x30c03430d8f1eAFE7a6Ef302667Bf1FFc0F223a2",
+        "contractJobId": "6",
+        "principalAmount": "1000000",
+        "clientAddress": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+        "providerAddress": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f",
+        "createdAt": "2026-03-11T05:03:43.224Z",
+        "workflowReconcileStatus": "FAILED",
+        "workflowManualReview": true,
+        "onchain": {
+          "statusCode": 1,
+          "statusName": "FUNDED",
+          "budgetAtomic": "1000000",
+          "expiredAtSec": "1773291823",
+          "isPastExpiry": true,
+          "client": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+          "provider": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f",
+          "evaluator": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC"
+        }
+      },
+      {
+        "jobId": "wj_b0e75b28a3d54bc8b93ccaa0398d9698",
+        "chainId": 84532,
+        "dbContractState": "FUNDED",
+        "dbPublicState": "FUNDED",
+        "contractAddress": "0x30c03430d8f1eAFE7a6Ef302667Bf1FFc0F223a2",
+        "contractJobId": "7",
+        "principalAmount": "1000000",
+        "clientAddress": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+        "providerAddress": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f",
+        "createdAt": "2026-03-11T05:07:43.804Z",
+        "workflowReconcileStatus": "FAILED",
+        "workflowManualReview": true,
+        "onchain": {
+          "statusCode": 1,
+          "statusName": "FUNDED",
+          "budgetAtomic": "1000000",
+          "expiredAtSec": "1773292063",
+          "isPastExpiry": true,
+          "client": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+          "provider": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f",
+          "evaluator": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC"
+        }
+      },
+      {
+        "jobId": "wj_98adcaaebc3b4fa4a0fa07104fd20b9b",
+        "chainId": 84532,
+        "dbContractState": "FUNDED",
+        "dbPublicState": "FUNDED",
+        "contractAddress": "0x30c03430d8f1eAFE7a6Ef302667Bf1FFc0F223a2",
+        "contractJobId": "8",
+        "principalAmount": "1000000",
+        "clientAddress": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+        "providerAddress": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f",
+        "createdAt": "2026-03-11T05:17:10.532Z",
+        "workflowReconcileStatus": "FAILED",
+        "workflowManualReview": true,
+        "onchain": {
+          "statusCode": 1,
+          "statusName": "FUNDED",
+          "budgetAtomic": "1000000",
+          "expiredAtSec": "1773292630",
+          "isPastExpiry": true,
+          "client": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+          "provider": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f",
+          "evaluator": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC"
+        }
+      },
+      {
+        "jobId": "wj_0fbe512cf24e4a96babe98428b9f1fb9",
+        "chainId": 84532,
+        "dbContractState": "FUNDED",
+        "dbPublicState": "FUNDED",
+        "contractAddress": "0x30c03430d8f1eAFE7a6Ef302667Bf1FFc0F223a2",
+        "contractJobId": "10",
+        "principalAmount": "1000000",
+        "clientAddress": "0x38c4f2e216bcad4bcff70d7778de4fb72acbc8bc",
+        "providerAddress": "0x6d1f2814fc91971db8b58a124ebfeb8bc7504c6f",
+        "createdAt": "2026-03-11T05:51:10.973Z",
+        "workflowReconcileStatus": "FAILED",
+        "workflowManualReview": true,
+        "onchain": {
+          "statusCode": 1,
+          "statusName": "FUNDED",
+          "budgetAtomic": "1000000",
+          "expiredAtSec": "1773294670",
+          "isPastExpiry": true,
+          "client": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC",
+          "provider": "0x6D1F2814fC91971dB8b58A124eBfeB8bC7504c6f",
+          "evaluator": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC"
+        }
+      },
+      {
+        "jobId": "wj_87b4d47337824791a761f31b8f31caae",
+        "chainId": 84532,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": null,
+        "contractJobId": null,
+        "principalAmount": "1000000",
+        "clientAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "providerAddress": "0x6d1f2814fc91971db8b58a124ebfeb8bc7504c6f",
+        "createdAt": "2026-03-12T00:29:34.254Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": true,
+        "onchain": null
+      },
+      {
+        "jobId": "wj_844df8de0e00487cbb60d27dd90bf4ea",
+        "chainId": 84532,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": null,
+        "contractJobId": null,
+        "principalAmount": "1000000",
+        "clientAddress": "0x38c4f2e216bcad4bcff70d7778de4fb72acbc8bc",
+        "providerAddress": "0x6d1f2814fc91971db8b58a124ebfeb8bc7504c6f",
+        "createdAt": "2026-03-12T01:21:53.840Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": true,
+        "onchain": null
+      },
+      {
+        "jobId": "wj_a275a1e9341c43078326e8f168652d56",
+        "chainId": 84532,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": null,
+        "contractJobId": null,
+        "principalAmount": "1000000",
+        "clientAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "providerAddress": "0x6d1f2814fc91971db8b58a124ebfeb8bc7504c6f",
+        "createdAt": "2026-03-12T02:38:29.731Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": true,
+        "onchain": null
+      },
+      {
+        "jobId": "wj_d280544cdf3b491c84fc61bcc028a20d",
+        "chainId": 84532,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": null,
+        "contractJobId": null,
+        "principalAmount": "1000000",
+        "clientAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "providerAddress": "0x6d1f2814fc91971db8b58a124ebfeb8bc7504c6f",
+        "createdAt": "2026-03-12T03:55:40.234Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": true,
+        "onchain": null
+      },
+      {
+        "jobId": "wj_5d40f921c865492183d2bbc53003f7c5",
+        "chainId": 8453,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": null,
+        "contractJobId": null,
+        "principalAmount": "1000000",
+        "clientAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "providerAddress": "0xf879f5e26aa52663887f97a51d3444afef8df3fc",
+        "createdAt": "2026-03-13T01:25:24.577Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": true,
+        "onchain": null
+      },
+      {
+        "jobId": "wj_59515ba4fe4143f5bb742ed1cc1884c5",
+        "chainId": 84532,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": null,
+        "contractJobId": null,
+        "principalAmount": "1000000",
+        "clientAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "providerAddress": "0xf0f6152c8b02a48a00c73c6dcac0c7748c0b4fbe",
+        "createdAt": "2026-03-17T05:54:21.050Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": false,
+        "onchain": null
+      },
+      {
+        "jobId": "wj_d0e8f19d5bf745ddb88f57cffc6dea12",
+        "chainId": 8453,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": null,
+        "contractJobId": null,
+        "principalAmount": "1000000",
+        "clientAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "providerAddress": "0xf0f6152c8b02a48a00c73c6dcac0c7748c0b4fbe",
+        "createdAt": "2026-03-24T05:05:50.502Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": true,
+        "onchain": null
+      },
+      {
+        "jobId": "wj_b7f3b0f14f2348a79c11f6ff55d34c6a",
+        "chainId": 8453,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": null,
+        "contractJobId": null,
+        "principalAmount": "1000000",
+        "clientAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "providerAddress": "0xf0f6152c8b02a48a00c73c6dcac0c7748c0b4fbe",
+        "createdAt": "2026-03-25T16:38:47.119Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": false,
+        "onchain": null
+      },
+      {
+        "jobId": "wj_39a4c542c92c471b84bd2495c4c77ad9",
+        "chainId": 8453,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": "0xCA0c1834c5Ab5cb3778C36649cCBF76879780623",
+        "contractJobId": "6",
+        "principalAmount": "1000000",
+        "clientAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "providerAddress": "0xf0f6152c8b02a48a00c73c6dcac0c7748c0b4fbe",
+        "createdAt": "2026-03-25T16:44:31.649Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": false,
+        "onchain": {
+          "statusCode": 0,
+          "statusName": "OPEN",
+          "budgetAtomic": "1000000",
+          "expiredAtSec": "1774543471",
+          "isPastExpiry": true,
+          "client": "0x40dD75406eB154980ec17fadbFAe4C6F841ac0FC",
+          "provider": "0xf0f6152C8b02a48A00C73c6DcaC0C7748C0b4fBe",
+          "evaluator": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC"
+        }
+      },
+      {
+        "jobId": "wj_6f0b157419504b71bf367142497f09cb",
+        "chainId": 8453,
+        "dbContractState": "OPEN",
+        "dbPublicState": "OPEN",
+        "contractAddress": "0xCA0c1834c5Ab5cb3778C36649cCBF76879780623",
+        "contractJobId": "8",
+        "principalAmount": "1000000",
+        "clientAddress": "0x40dd75406eb154980ec17fadbfae4c6f841ac0fc",
+        "providerAddress": "0xf0f6152c8b02a48a00c73c6dcac0c7748c0b4fbe",
+        "createdAt": "2026-03-25T17:11:48.022Z",
+        "workflowReconcileStatus": "PENDING",
+        "workflowManualReview": false,
+        "onchain": {
+          "statusCode": 0,
+          "statusName": "OPEN",
+          "budgetAtomic": "1000000",
+          "expiredAtSec": "1774545108",
+          "isPastExpiry": true,
+          "client": "0x40dD75406eB154980ec17fadbFAe4C6F841ac0FC",
+          "provider": "0xf0f6152C8b02a48A00C73c6DcaC0C7748C0b4fBe",
+          "evaluator": "0x38C4F2e216bcAd4BCff70D7778DE4fB72ACbc8bC"
+        }
+      }
+    ]
+  }
+}

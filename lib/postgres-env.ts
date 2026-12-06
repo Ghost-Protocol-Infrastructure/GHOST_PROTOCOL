@@ -1,6 +1,7 @@
 import { config as loadEnv } from "dotenv";
 
-const DEFAULT_CONNECT_TIMEOUT_SECONDS = 15;
+const DEFAULT_CONNECT_TIMEOUT_SECONDS = 20;
+const DEFAULT_POOL_TIMEOUT_SECONDS = 30;
 
 const PRISMA_URL_KEYS = [
   "POSTGRES_PRISMA_URL",
@@ -72,6 +73,7 @@ const loadProjectEnv = (): void => {
 export const normalizeDirectPostgresUrl = (
   value: string,
   connectTimeoutSeconds = DEFAULT_CONNECT_TIMEOUT_SECONDS,
+  poolTimeoutSeconds = DEFAULT_POOL_TIMEOUT_SECONDS,
 ): string => {
   const trimmed = value.trim();
   if (!trimmed) return trimmed;
@@ -85,6 +87,9 @@ export const normalizeDirectPostgresUrl = (
 
   if (!parsed.searchParams.has("connect_timeout")) {
     parsed.searchParams.set("connect_timeout", String(connectTimeoutSeconds));
+  }
+  if (!parsed.searchParams.has("pool_timeout")) {
+    parsed.searchParams.set("pool_timeout", String(poolTimeoutSeconds));
   }
   if (!parsed.searchParams.has("sslmode")) {
     parsed.searchParams.set("sslmode", "require");
@@ -127,14 +132,20 @@ export const bootstrapPostgresEnv = (input?: {
 
   const prismaCandidate = pickEnvValueByScheme(PRISMA_URL_KEYS, isPrismaDatasourceUrl) ?? directCandidate;
 
-  process.env.POSTGRES_PRISMA_URL = prismaCandidate.value;
-  process.env.POSTGRES_URL_NON_POOLING =
+  const timeoutSeconds = input?.connectTimeoutSeconds ?? DEFAULT_CONNECT_TIMEOUT_SECONDS;
+  const normalizedDirectUrl =
     input?.normalizeDirectUrl === false
       ? directCandidate.value
-      : normalizeDirectPostgresUrl(
-          directCandidate.value,
-          input?.connectTimeoutSeconds ?? DEFAULT_CONNECT_TIMEOUT_SECONDS,
-        );
+      : normalizeDirectPostgresUrl(directCandidate.value, timeoutSeconds, DEFAULT_POOL_TIMEOUT_SECONDS);
+
+  const normalizedPrismaUrl = isDirectPostgresUrl(prismaCandidate.value)
+    ? input?.normalizeDirectUrl === false
+      ? prismaCandidate.value
+      : normalizeDirectPostgresUrl(prismaCandidate.value, timeoutSeconds, DEFAULT_POOL_TIMEOUT_SECONDS)
+    : prismaCandidate.value;
+
+  process.env.POSTGRES_PRISMA_URL = normalizedPrismaUrl;
+  process.env.POSTGRES_URL_NON_POOLING = normalizedDirectUrl;
 
   return {
     prismaUrl: process.env.POSTGRES_PRISMA_URL,

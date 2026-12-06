@@ -26,8 +26,6 @@ on:
         options:
           - "false"
           - "true"
-  schedule:
-    - cron: "*/30 * * * *"
 
 permissions:
   contents: read
@@ -61,6 +59,10 @@ jobs:
           if [ "${base_url}" = "https://ghostprotocol.cc" ]; then
             base_url="https://www.ghostprotocol.cc"
           fi
+          if [[ "${base_url}" != "https://www.ghostprotocol.cc" && "${base_url}" != "https://ghostprotocol.cc" ]]; then
+            echo "Refusing to send operator credentials to non-production base_url: ${base_url}" >&2
+            exit 1
+          fi
           live_limit="${LIMIT_INPUT:-100}"
           degraded_limit="${DEGRADED_LIMIT_INPUT:-20}"
           dry_run="${DRY_RUN_INPUT:-false}"
@@ -78,6 +80,8 @@ jobs:
               echo "Attempt ${attempt}/${max_attempts}: ${label}: ${url}"
               set +e
               http_code="$(curl -sS -o "${output_file}" -w '%{http_code}' \
+                --proto '=https' \
+                --max-redirs 0 \
                 --connect-timeout 10 \
                 --max-time 90 \
                 -H "Authorization: Bearer ${RECHECK_SECRET}" \

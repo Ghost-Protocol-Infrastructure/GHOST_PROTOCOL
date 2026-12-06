@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { privateKeyToAccount } from "viem/accounts";
 import { recoverTypedDataAddress, verifyTypedData, type Address } from "viem";
 import { createFulfillmentHold, prisma } from "@/lib/db";
+import { expressDeprecatedResponse, isLegacyExpressAdmissionsEnabled } from "@/lib/legacy-admissions-gate";
 import {
   buildFulfillmentTicketEnvelope,
   buildFulfillmentTicketRequestAuthTypedData,
@@ -230,6 +231,7 @@ const ticketResponse = (
 };
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  if (!isLegacyExpressAdmissionsEnabled()) return expressDeprecatedResponse();
   const rateLimit = consumeFulfillmentRateLimit({ request, action: "ticket" });
   if (!rateLimit.ok) {
     return ticketResponse(

@@ -14,7 +14,7 @@ on:
         default: "agent-18755"
         type: string
   schedule:
-    - cron: "17,47 * * * *"
+    - cron: "47 6 * * *"
 
 permissions:
   contents: read
@@ -63,6 +63,10 @@ jobs:
           base_url="${base_url%/}"
           if [ "${base_url}" = "https://ghostprotocol.cc" ]; then
             base_url="https://www.ghostprotocol.cc"
+          fi
+          if [[ "${base_url}" != "https://www.ghostprotocol.cc" && "${base_url}" != "https://ghostprotocol.cc" ]]; then
+            echo "Refusing to send operator credentials to non-production base_url: ${base_url}" >&2
+            exit 1
           fi
 
           export BASE_URL="${base_url}"

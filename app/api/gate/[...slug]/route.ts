@@ -12,6 +12,7 @@ import {
   prisma,
 } from "@/lib/db";
 import { GHOST_PREFERRED_CHAIN_ID } from "@/lib/constants";
+import { expressDeprecatedResponse, isLegacyExpressAdmissionsEnabled } from "@/lib/legacy-admissions-gate";
 import { consumeFulfillmentRateLimit } from "@/lib/fulfillment-rate-limit";
 import {
   isGhostExpressClientCostOverrideEnabled,
@@ -531,9 +532,11 @@ const handle = async (request: NextRequest, context: RouteContext): Promise<Next
 };
 
 export async function GET(request: NextRequest, context: RouteContext): Promise<NextResponse> {
+  if (!isLegacyExpressAdmissionsEnabled()) return expressDeprecatedResponse();
   return handle(request, context);
 }
 
 export async function POST(request: NextRequest, context: RouteContext): Promise<NextResponse> {
+  if (!isLegacyExpressAdmissionsEnabled()) return expressDeprecatedResponse();
   return handle(request, context);
 }
