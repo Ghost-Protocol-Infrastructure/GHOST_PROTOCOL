@@ -3,7 +3,6 @@ import path from "node:path";
 import { prisma } from "./db";
 import { withPrismaReadRetry } from "./prisma-read-retry";
 import { ssrfSafeProbeHttps } from "./ssrf-safe-fetch";
-import { SYNTHETIC_GATEWAY_CONFIG_EXCLUSION } from "./synthetic-fixtures";
 import {
   buildX402RouteKey,
   canonicalizeX402ResourceUrl,
@@ -247,37 +246,12 @@ export const runX402RouteSamplerBatch = async (options?: {
       take: MAX_TOTAL_ROUTES,
     });
 
-    // Seed up to MAX_TOTAL_ROUTES if room remains
+    // Seed up to MAX_TOTAL_ROUTES from live CDP x402 discovery catalog if room remains
     if (monitoredRoutes.length < MAX_TOTAL_ROUTES) {
-      const gatewayConfigs = await prisma.agentGatewayConfig.findMany({
-        where: {
-          readinessStatus: "LIVE",
-          ...SYNTHETIC_GATEWAY_CONFIG_EXCLUSION,
-        },
-        include: { agent: { select: { name: true, description: true } } },
-        take: 10,
-      });
-
-      const erc8004Seeds: CandidateSeedRoute[] = [];
-      for (const gw of gatewayConfigs) {
-        const canonical = canonicalizeX402ResourceUrl(gw.endpointUrl);
-        if (!canonical) continue;
-        erc8004Seeds.push({
-          canonicalUrl: canonical,
-          method: "GET",
-          discoverySource: "ERC8004_CARD",
-          agentId: gw.agentId,
-          title: gw.agent.name.slice(0, 120),
-          description: gw.agent.description?.slice(0, 220) ?? null,
-          scoreHint: 50_000,
-        });
-      }
-
       const existingKeys = new Set(monitoredRoutes.map((r) => r.routeKey));
       const existingUrls = new Set(monitoredRoutes.map((r) => r.canonicalUrl.toLowerCase()));
-      const mergedSeeds = [...erc8004Seeds, ...cdpSeeds];
 
-      for (const seed of mergedSeeds) {
+      for (const seed of cdpSeeds) {
         if (monitoredRoutes.length >= MAX_TOTAL_ROUTES) break;
         if (existingUrls.has(seed.canonicalUrl.toLowerCase())) continue;
         const routeKey = buildX402RouteKey({
@@ -303,7 +277,7 @@ export const runX402RouteSamplerBatch = async (options?: {
             assetAddress: BASE_USDC_ADDRESS,
             offerIdentity: "exact:8453:USDC",
             discoverySource: seed.discoverySource,
-            agentId: seed.agentId,
+            agentId: null,
             title: seed.title,
             description: seed.description,
             isActive: true,
@@ -592,7 +566,7 @@ export const runX402RouteSamplerBatch = async (options?: {
         assetAddress: r.assetAddress,
         offerIdentity: r.offerIdentity,
         discoverySource: r.discoverySource,
-        agentId: r.agentId,
+        agentId: null,
         title: r.title,
         description: r.description,
         observedTermsLabel: "Observed Payment Terms",

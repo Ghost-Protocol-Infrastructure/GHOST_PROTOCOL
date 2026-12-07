@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ghost Protocol API",
-    "version": "2.0.0",
-    "description": "Machine-readable API surface for Ghost Protocol's Base Mainnet x402 Pre-Flight Route Radar, signed static route feed, ERC-8004 trust snapshot, and read-only MCP endpoint."
+    "version": "2.1.0",
+    "description": "Machine-readable API surface for Ghost Protocol's Base Mainnet x402 Pre-Flight Route Radar, signed static route feed, read-only MCP endpoint, and GhostWire job status."
   },
   "servers": [
     {
@@ -26,7 +26,7 @@
     "/api/trust/lookup": {
       "get": {
         "summary": "Stateless lookup of one or more Base x402 routes in the signed feed",
-        "description": "Zero-DB exact canonical URL or keyword lookup against the pre-signed static route feed artifact.",
+        "description": "Zero-DB exact canonical URL, host, or payTo address lookup against the pre-signed static route feed artifact.",
         "operationId": "lookupTrustRoute",
         "parameters": [
           {
@@ -36,7 +36,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "HTTPS x402 endpoint URL or search term (alias: q)."
+            "description": "HTTPS x402 endpoint URL, host, or payTo wallet address (alias: q)."
           },
           {
             "name": "q",
@@ -141,7 +141,7 @@
         "operationId": "getMcpReadonlyMetadata",
         "responses": {
           "200": {
-            "description": "MCP server metadata and tool list (including zero-DB check_x402_route)"
+            "description": "MCP server metadata and tool list (check_x402_route, get_wire_quote, get_wire_job_status)"
           }
         }
       },
@@ -189,73 +189,13 @@
         }
       }
     },
-    "/api/agents": {
+    "/api/wire/jobs/{jobId}": {
       "get": {
-        "summary": "List archived Base Mainnet ERC-8004 snapshot agents",
-        "operationId": "listAgents",
+        "summary": "Fetch status for a GhostWire ERC-8183 escrow job",
+        "operationId": "getWireJobStatus",
         "parameters": [
           {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "default": 100
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1
-            }
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "owner",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "pattern": "^0x[a-fA-F0-9]{40}$"
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "volume"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Agent snapshot list payload"
-          },
-          "400": {
-            "description": "Invalid query parameters"
-          }
-        }
-      }
-    },
-    "/api/agents/{id}/trust": {
-      "get": {
-        "summary": "Fetch signed Portable Trust artifact (ghost-trust/v1) for an ERC-8004 agent",
-        "operationId": "getAgentPortableTrust",
-        "parameters": [
-          {
-            "name": "id",
+            "name": "jobId",
             "in": "path",
             "required": true,
             "schema": {
@@ -265,34 +205,22 @@
         ],
         "responses": {
           "200": {
-            "description": "Signed ghost-trust/v1 artifact"
+            "description": "GhostWire job status"
           },
           "404": {
-            "description": "Agent or trust artifact not found"
+            "description": "Job not found"
           }
         }
       }
     },
-    "/api/pricing": {
+    "/api/agents": {
       "get": {
-        "summary": "Get pricing and x402 metadata",
-        "operationId": "getPricingRequirements",
-        "parameters": [
-          {
-            "name": "service",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional service slug."
-          }
-        ],
+        "deprecated": true,
+        "summary": "Retired ERC-8004 agent directory endpoint (returns 410 Gone)",
+        "operationId": "listAgentsRetired",
         "responses": {
-          "200": {
-            "description": "Pricing and x402 metadata"
-          },
-          "400": {
-            "description": "Invalid service slug"
+          "410": {
+            "description": "Legacy agent directory is retired. Use GET /api/trust/feed or GET /api/trust/lookup."
           }
         }
       }
@@ -300,8 +228,8 @@
     "/api/gate/{service}": {
       "get": {
         "deprecated": true,
-        "summary": "Retired GhostGate Express authorization endpoint (returns 410 Gone by default)",
-        "operationId": "gateAuthorizeGet",
+        "summary": "Retired GhostGate Express authorization endpoint (returns 410 Gone)",
+        "operationId": "gateAuthorizeGetRetired",
         "parameters": [
           {
             "name": "service",
@@ -315,62 +243,6 @@
         "responses": {
           "410": {
             "description": "GhostGate Express is retired. Use direct x402 guarded by @ghostgate/sdk/guard or ERC-8183 GhostWire."
-          }
-        }
-      },
-      "post": {
-        "deprecated": true,
-        "summary": "Retired GhostGate Express authorization endpoint (returns 410 Gone by default)",
-        "operationId": "gateAuthorizePost",
-        "parameters": [
-          {
-            "name": "service",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "410": {
-            "description": "GhostGate Express is retired. Use direct x402 guarded by @ghostgate/sdk/guard or ERC-8183 GhostWire."
-          }
-        }
-      }
-    },
-    "/api/telemetry/x402/settlements": {
-      "post": {
-        "summary": "Persist merchant-signed x402 settlement evidence",
-        "operationId": "reportX402Settlement",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Accepted"
-          },
-          "400": {
-            "description": "Invalid settlement report"
-          },
-          "404": {
-            "description": "Gateway config not found"
-          },
-          "409": {
-            "description": "Gateway/service mismatch"
-          },
-          "429": {
-            "description": "Rate limited"
-          },
-          "503": {
-            "description": "x402 schema unavailable"
           }
         }
       }

@@ -10,13 +10,11 @@ type RpcResponse = {
 };
 
 const DEFAULT_BASE_URL = "https://www.ghostprotocol.cc";
-const DEFAULT_SERVICE_SLUG = "agent-18755";
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_RETRY_COUNT = 3;
 const DEFAULT_RETRY_DELAY_MS = 1_000;
 
 const baseUrl = (process.env.BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
-const serviceSlug = (process.env.MCP_TEST_SERVICE_SLUG || DEFAULT_SERVICE_SLUG).trim();
 const includeDbTools = process.env.MCP_VERIFY_INCLUDE_DB_TOOLS === "true";
 
 const parsePositiveInteger = (raw: string | undefined, fallback: number): number => {
@@ -192,8 +190,8 @@ const run = async (): Promise<void> => {
   assert(Array.isArray(metadata.tools), "MCP metadata missing tools array");
   const metadataToolNames = new Set((metadata.tools ?? []).map((tool) => tool?.name).filter(Boolean));
   assert(metadataToolNames.has("check_x402_route"), "MCP metadata missing check_x402_route tool");
-  assert(metadataToolNames.has("list_agents"), "MCP metadata missing list_agents tool");
-  assert(metadataToolNames.has("get_agent_details"), "MCP metadata missing get_agent_details tool");
+  assert(metadataToolNames.has("get_wire_quote"), "MCP metadata missing get_wire_quote tool");
+  assert(metadataToolNames.has("get_wire_job_status"), "MCP metadata missing get_wire_job_status tool");
   console.log(`[ok] metadata (${metadataResult.elapsedMs}ms, attempt ${metadataResult.attempts}/${retryCount})`);
 
   // 3. Verify /.well-known/mcp.json manifest
@@ -269,24 +267,20 @@ const run = async (): Promise<void> => {
     "check_x402_route lookup response missing matches array",
   );
 
-  // 6. Optional Neon-backed DB checks (disabled by default so daily cron causes zero Neon wakeups)
+  // 6. Verify retired /api/agents returns 410 Gone without waking Neon
+  const retiredAgentsResult = await timedFetch(`${baseUrl}/api/agents`, {
+    method: "GET",
+    headers: {
+      accept: "application/json",
+      "cache-control": "no-store",
+    },
+  });
+  assert(
+    retiredAgentsResult.response.status === 410,
+    `GET /api/agents expected HTTP 410 Gone, got ${retiredAgentsResult.response.status}`,
+  );
   if (includeDbTools) {
-    const listAgentsResponse = await rpcCall(5, "tools/call", {
-      name: "list_agents",
-      arguments: {
-        limit: 1,
-        page: 1,
-      },
-    });
-    const listAgentsResult = (listAgentsResponse.result || {}) as { structuredContent?: { agents?: unknown[] } };
-    assert(Array.isArray(listAgentsResult.structuredContent?.agents), "list_agents response missing agents array");
-
-    await rpcCall(6, "tools/call", {
-      name: "get_payment_requirements",
-      arguments: {
-        service_slug: serviceSlug,
-      },
-    });
+    console.log("[info] includeDbTools flag ignored (legacy agent directory tools retired).");
   }
 
   console.log("MCP zero-DB verification completed successfully.");

@@ -1,7 +1,7 @@
 {
   "name": "ghost-protocol-readonly-mcp",
-  "version": "0.3.0",
-  "description": "Ghost Protocol read-only MCP server for Base Mainnet x402 pre-flight route inspection (zero-DB), ERC-8004 agent snapshot lookup, and GhostWire job status.",
+  "version": "0.4.0",
+  "description": "Ghost Protocol read-only MCP server for Base Mainnet x402 pre-flight route inspection (zero-DB) and GhostWire ERC-8183 escrow status.",
   "transport": {
     "type": "jsonrpc-http",
     "url": "https://ghostprotocol.cc/api/mcp/read-only"
@@ -12,20 +12,8 @@
       "description": "Inspect observed x402 payment terms, payee stability, price drift, and handshake latency from Ghost's pre-signed static route feed (zero DB latency)."
     },
     {
-      "name": "list_agents",
-      "description": "List archived Base ERC-8004 snapshot agents with optional search query and pagination."
-    },
-    {
-      "name": "get_agent_details",
-      "description": "Fetch details for one agent by agent_id (or address)."
-    },
-    {
-      "name": "get_payment_requirements",
-      "description": "Fetch authoritative payment requirements metadata for a service slug."
-    },
-    {
       "name": "get_wire_quote",
-      "description": "Create a GhostWire quote for a potential escrow job (returns 503 when hosted operator admissions are paused)."
+      "description": "Create a GhostWire quote for a potential ERC-8183 escrow job (returns 503 when hosted operator admissions are paused)."
     },
     {
       "name": "get_wire_job_status",
@@ -37,7 +25,6 @@
     "trustLookup": "https://ghostprotocol.cc/api/trust/lookup",
     "openapi": "https://ghostprotocol.cc/openapi.json",
     "llms": "https://ghostprotocol.cc/llms.txt",
-    "pricing": "https://ghostprotocol.cc/api/pricing",
     "aiPlugin": "https://ghostprotocol.cc/.well-known/ai-plugin.json"
   },
   "contact": {

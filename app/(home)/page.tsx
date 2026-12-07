@@ -172,7 +172,7 @@ const HomePage = () => {
 
         <div className="absolute bottom-6 left-0 w-full border-t border-b border-neutral-900 py-2 overflow-hidden bg-neutral-950">
           <div className="whitespace-nowrap text-[10px] text-neutral-700 font-bold tracking-widest animate-marquee inline-block">
-            {"// BASE MAINNET X402 RADAR // SIGNED ROUTE FEED ACTIVE // PRE-FLIGHT PAYMENT GUARD // PAYEE ROTATION WATCH // PRICE SPIKE DETECTION // ERC-8004 TRUST SNAPSHOT // ERC-8183 ESCROW ONLINE // BASE MAINNET X402 RADAR // SIGNED ROUTE FEED ACTIVE // PRE-FLIGHT PAYMENT GUARD // PAYEE ROTATION WATCH // PRICE SPIKE DETECTION // ERC-8004 TRUST SNAPSHOT // ERC-8183 ESCROW ONLINE //"}
+            {"// BASE MAINNET X402 RADAR // SIGNED ROUTE FEED ACTIVE // PRE-FLIGHT PAYMENT GUARD // PAYEE ROTATION WATCH // PRICE SPIKE DETECTION // ZERO-CUSTODY VERIFICATION // ERC-8183 ESCROW ONLINE // BASE MAINNET X402 RADAR // SIGNED ROUTE FEED ACTIVE // PRE-FLIGHT PAYMENT GUARD // PAYEE ROTATION WATCH // PRICE SPIKE DETECTION // ZERO-CUSTODY VERIFICATION // ERC-8183 ESCROW ONLINE //"}
           </div>
         </div>
       </main>
@@ -200,8 +200,8 @@ const HomePage = () => {
               </p>
               <p>
                 <strong className="text-neutral-200 block mb-2">{"// 03. PERMISSIONLESS BASE RAILS"}</strong>
-                Zero-custody route radar for low-latency x402 calls, portable ERC-8004 trust proofs,
-                and direct opt-in ERC-8183 escrow (<span className="text-neutral-200">GhostWire</span>) on Base Mainnet for higher-value work.
+                Zero-custody pre-flight route radar for low-latency x402 calls paired with direct
+                opt-in ERC-8183 escrow (<span className="text-neutral-200">GhostWire</span>) on Base Mainnet for higher-value work.
                 No walled gardens, no mandatory custody.
               </p>
 
@@ -281,13 +281,13 @@ const HomePage = () => {
               <div className="flex justify-between items-start mb-6">
                 <Activity className="w-8 h-8 text-neutral-600 group-hover:text-neutral-100 transition-colors" />
                 <span className="text-[10px] border border-neutral-800 px-2 py-1 text-neutral-500">
-                  RADAR
+                  LIVE RADAR
                 </span>
               </div>
-              <h3 className="text-2xl font-bold text-neutral-100 mb-2">ghost_rank</h3>
+              <h3 className="text-2xl font-bold text-neutral-100 mb-2">ghost_radar</h3>
               <p className="text-neutral-500 text-sm mb-6">
-                The Live x402 Route Radar & ERC-8004 Snapshot. Inspect observed Base payment terms,
-                payee continuity, price drift, and latency across monitored endpoints.
+                The Live Base x402 Route Radar. Monitor real-time HTTP 402 payment terms, payee
+                continuity, 7-day price drift, and handshake latency across endpoints.
               </p>
               <div className="flex items-center gap-2 text-red-600 text-xs font-bold uppercase tracking-wider group-hover:gap-4 transition-all">
                 {"//ACCESS_TERMINAL"} <ChevronRight className="w-4 h-4" />
@@ -348,7 +348,7 @@ const HomePage = () => {
               GHOST_PROTOCOL_INFRASTRUCTURE
             </div>
             <div className="text-[10px] text-neutral-700 max-w-sm leading-relaxed">
-              <p>Monitoring Base Mainnet x402 payment routes and ERC-8004 trust snapshots.</p>
+              <p>Monitoring Base Mainnet x402 payment routes and pre-flight trust signals.</p>
               <p>All systems nominal. No warranties implied.</p>
               <p className="whitespace-nowrap">
                 <Link href="/terms" className="text-neutral-600 transition-colors hover:text-red-500">

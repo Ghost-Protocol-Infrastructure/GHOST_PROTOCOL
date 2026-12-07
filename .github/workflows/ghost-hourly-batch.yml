@@ -2,15 +2,6 @@ name: Ghost Consolidated Hourly Batch
 
 on:
   workflow_dispatch:
-    inputs:
-      force_daily:
-        description: "Also run bounded ERC-8004 + daily Score V2 snapshot in this window"
-        required: false
-        default: "false"
-        type: choice
-        options:
-          - "false"
-          - "true"
   schedule:
     # Single consolidated database window per hour (~21.7 Neon CU-hrs/month at 0.25 CU).
     - cron: "17 * * * *"
@@ -25,21 +16,12 @@ concurrency:
 jobs:
   hourly-batch:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     env:
       POSTGRES_PRISMA_URL: ${{ secrets.POSTGRES_PRISMA_URL }}
       POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
-      BASE_RPC_URL: ${{ secrets.BASE_RPC_URL }}
-      ERC8004_REGISTRY_ADDRESS: ${{ secrets.ERC8004_REGISTRY_ADDRESS }}
-      PORTABLE_TRUST_ENABLED: ${{ secrets.PORTABLE_TRUST_ENABLED }}
       GHOST_TRUST_ISSUER_PRIVATE_KEY: ${{ secrets.GHOST_TRUST_ISSUER_PRIVATE_KEY }}
       GHOST_TRUST_ISSUER_ADDRESS: ${{ secrets.GHOST_TRUST_ISSUER_ADDRESS }}
-      GHOST_BATCH_SHED_OPTIONAL_WORK: ${{ vars.GHOST_BATCH_SHED_OPTIONAL_WORK || 'false' }}
-      AGENT_INDEX_MODE: erc8004
-      AGENT_INDEX_CHUNK_SIZE: "1000"
-      AGENT_METADATA_CONCURRENCY: "8"
-      SCORE_V2_ENABLED: "true"
-      SCORE_V2_SCHEDULER_ENABLED: "true"
 
     steps:
       - name: Checkout main
@@ -57,13 +39,8 @@ jobs:
       - name: Generate Prisma Client
         run: npx prisma generate
 
-      - name: Run consolidated hourly batch
-        run: |
-          if [ "${{ github.event.inputs.force_daily }}" = "true" ]; then
-            npx tsx scripts/run-hourly-batch.ts --force-daily
-          else
-            npx tsx scripts/run-hourly-batch.ts
-          fi
+      - name: Sample Base x402 routes and sign feed artifact
+        run: npx tsx scripts/run-hourly-batch.ts
 
       - name: Publish pre-signed static feed artifact to feed-snapshots branch
         run: |

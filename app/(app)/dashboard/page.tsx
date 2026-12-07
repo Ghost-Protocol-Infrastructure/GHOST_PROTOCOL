@@ -335,7 +335,7 @@ try {
                   type="text"
                   value={queryInput}
                   onChange={(event) => setQueryInput(event.target.value)}
-                  placeholder="https://... or search by host, payTo address, or agentId"
+                  placeholder="https://... or search by host or payTo wallet address"
                   className="w-full border border-neutral-800 bg-neutral-950 pl-10 pr-4 py-3 text-xs text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:border-red-600 transition-colors"
                 />
               </div>
@@ -448,15 +448,6 @@ try {
                               <p className="text-xs text-neutral-500">{entry.description}</p>
                             ) : null}
                           </div>
-
-                          {entry.agentId ? (
-                            <Link
-                              href={`/agent/${encodeURIComponent(entry.agentId)}`}
-                              className="shrink-0 inline-flex items-center border border-red-900/50 bg-red-950/20 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-red-300 transition hover:border-red-600 hover:text-white"
-                            >
-                              ERC-8004 AGENT #{entry.agentId}
-                            </Link>
-                          ) : null}
                         </div>
 
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-3 text-xs">
@@ -569,7 +560,7 @@ try {
               )
             ) : (
               <div className="border border-dashed border-neutral-800 p-6 text-center text-xs text-neutral-500">
-                Enter any Base x402 endpoint URL, host, payTo address, or ERC-8004 agent ID above—or click a live sample—to inspect observed payment terms.
+                Enter any Base x402 endpoint URL, host, or payTo wallet address above—or click a live sample—to inspect observed payment terms.
               </div>
             )}
 

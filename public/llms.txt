@@ -1,11 +1,11 @@
 # Ghost Protocol (ghostprotocol.cc)
 
-Ghost Protocol is a Base Mainnet x402 Pre-Flight Route Radar, signed trust feed, and ERC-8004 agent reputation archive.
+Ghost Protocol is a Base Mainnet x402 Pre-Flight Route Radar and signed trust feed that stops autonomous AI agents from signing unexpected wallet swaps or price spikes before paying USDC.
 
 Primary surfaces:
 - Home: https://ghostprotocol.cc/
-- Live x402 Route Radar & ERC-8004 Snapshot: https://ghostprotocol.cc/rank
-- Pre-Flight Route Inspector & Legacy GhostVault Recovery: https://ghostprotocol.cc/dashboard
+- Live Base x402 Route Radar: https://ghostprotocol.cc/rank
+- Pre-Flight Route Inspector & Integration Hub: https://ghostprotocol.cc/dashboard
 
 Machine-readable API & discovery artifacts:
 - Signed x402 Route Feed (static, zero-DB): https://ghostprotocol.cc/api/trust/feed
@@ -17,18 +17,17 @@ Machine-readable API & discovery artifacts:
 
 Core endpoints & tools:
 - `GET /api/trust/feed`: Returns the EIP-191 signed static `ghost-route-feed/v1` snapshot of monitored Base Mainnet (chainId 8453) x402 routes, observed payment terms, payee continuity, 7-day pricing baselines, and handshake latency.
-- `GET /api/trust/lookup?route=<url-or-query>`: Exact URL or keyword lookup against the static signed route feed.
+- `GET /api/trust/lookup?route=<url-or-query>`: Exact URL, host, or `payTo` wallet lookup against the static signed route feed.
 - MCP tool `check_x402_route`: Zero-DB JSON-RPC tool at `POST /api/mcp/read-only` for inspecting observed x402 payment terms before signing USDC authorizations.
-- `GET /api/agents`: Paginated Base Mainnet ERC-8004 identity & portable trust snapshot (`ghost-trust/v1` proofs at `GET /api/agents/{id}/trust`).
 - `POST /api/trust/preflight`: Optional challenge-bound signed verdict endpoint (`ghost-preflight-verdict/v1`). Gated OFF (`503`) in Free Radar mode on non-commercial hosting; when enabled on commercial hosting, returns an x402 `$0.01 USDC` (`10000` atomic) challenge on Base Mainnet.
 
 Client protection SDK:
 - `@ghostgate/sdk/guard` (`createGhostGuardedFetch`): Evaluates live HTTP 402 payment challenges against the signed route feed before a wallet signs USDC authorizations (`ALLOW` / `HOLD` / `STOP`).
 
-Legacy & opt-in rails:
-- GhostGate Express (`/api/gate/{service}`, `/api/fulfillment/ticket`, `/api/sync-credits`) is retired and returns `410 Gone` by default (`GHOST_EXPRESS_ENABLED=false`).
-- Legacy `GhostVault` (`0x1D66Ae12b5fAe1C61EA81fD5F9550C1C0EB8Db55` on Base): historical `depositCredit()` calls purchased non-refundable credits; any allocated `merchantBalances[wallet]` remains directly withdrawable on-chain via `withdraw()`.
+Opt-in escrow & retired surfaces:
 - GhostWire (`ERC-8183` AgenticCommerce at `0xCA0c1834c5Ab5cb3778C36649cCBF76879780623` on Base): direct opt-in on-chain escrow; hosted operator admissions are paused by default (`503`).
+- Legacy ERC-8004 agent directory (`/api/agents*`) and GhostGate Express (`/api/gate/*`, `/api/pricing`, `/api/sync-credits`) are retired (`410 Gone`).
+- Legacy `GhostVault` (`0x1D66Ae12b5fAe1C61EA81fD5F9550C1C0EB8Db55` on Base): historical `depositCredit()` calls purchased non-refundable credits; any allocated `merchantBalances[wallet]` remains directly withdrawable on-chain via `withdraw()`.
 
 Developer docs:
 - https://ghostprotocol.cc/terms

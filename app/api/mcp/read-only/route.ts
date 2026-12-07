@@ -4,9 +4,8 @@ import { loadStaticRouteFeedArtifact, lookupRoutesInStaticFeed } from "@/lib/x40
 export const runtime = "nodejs";
 
 const SERVER_NAME = "ghost-protocol-readonly-mcp";
-const SERVER_VERSION = "0.3.0";
+const SERVER_VERSION = "0.4.0";
 const DEFAULT_TIMEOUT_MS = 15_000;
-const MAX_LIST_LIMIT = 250;
 
 type JsonRpcId = string | number | null;
 
@@ -17,49 +16,26 @@ type JsonRpcRequest = {
   params?: Record<string, unknown> | null;
 };
 
-type JsonRecord = Record<string, unknown>;
-
 const TOOL_DEFINITIONS = [
   {
-    name: "list_agents",
-    description: "List GhostRank agents with optional search query and pagination.",
+    name: "check_x402_route",
+    description:
+      "Inspect observed x402 payment terms, payee stability, price drift, and handshake latency from Ghost's pre-signed static route feed (zero DB latency).",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Optional search query." },
-        limit: { type: "integer", minimum: 1, maximum: MAX_LIST_LIMIT, default: 20 },
-        page: { type: "integer", minimum: 1, default: 1 },
+        route: {
+          type: "string",
+          description: "HTTPS x402 endpoint URL, host, or payTo address. Omit to list top monitored Base x402 routes.",
+        },
+        limit: { type: "integer", minimum: 1, maximum: 50, default: 25 },
       },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "get_agent_details",
-    description: "Fetch details for one agent by agent_id (or address).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        agent_id: { type: "string", description: "Agent ID or agent address." },
-      },
-      required: ["agent_id"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "get_payment_requirements",
-    description: "Fetch authoritative payment requirements for a service slug.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        service_slug: { type: "string", description: "Service slug such as agent-18755." },
-      },
-      required: ["service_slug"],
       additionalProperties: false,
     },
   },
   {
     name: "get_wire_quote",
-    description: "Create a GhostWire quote for a potential escrow job.",
+    description: "Create a GhostWire quote for a potential ERC-8183 escrow job.",
     inputSchema: {
       type: "object",
       properties: {
@@ -86,18 +62,6 @@ const TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
-  {
-    name: "check_x402_route",
-    description: "Inspect observed x402 payment terms, payee stability, price drift, and handshake latency from Ghost's pre-signed static route feed (zero DB latency).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        route: { type: "string", description: "HTTPS x402 endpoint URL or search keyword. Omit to list top monitored x402 routes." },
-        limit: { type: "integer", minimum: 1, maximum: 50, default: 25 },
-      },
-      additionalProperties: false,
-    },
-  },
 ];
 
 const parsePositiveInt = (raw: string | undefined, fallback: number): number => {
@@ -108,8 +72,6 @@ const parsePositiveInt = (raw: string | undefined, fallback: number): number => 
 };
 
 const normalizeString = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
-const isJsonRecord = (value: unknown): value is JsonRecord =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const clampInteger = (value: unknown, fallback: number, min: number, max: number): number => {
   const parsed = Number.parseInt(String(value ?? ""), 10);
@@ -197,124 +159,6 @@ const fetchJson = async (baseUrl: string, path: string, timeoutMs: number, init?
   }
 };
 
-const toolListAgents = async (
-  argumentsObject: Record<string, unknown>,
-  context: { baseUrl: string; timeoutMs: number },
-): Promise<Record<string, unknown>> => {
-  const query = normalizeString(argumentsObject.query);
-  const limit = clampInteger(argumentsObject.limit, 20, 1, MAX_LIST_LIMIT);
-  const page = clampInteger(argumentsObject.page, 1, 1, 10_000);
-  const params = new URLSearchParams({
-    limit: String(limit),
-    page: String(page),
-  });
-  if (query) params.set("q", query);
-
-  const payload = await fetchJson(context.baseUrl, `/api/agents?${params.toString()}`, context.timeoutMs);
-  const payloadRecord = isJsonRecord(payload) ? payload : {};
-  const agents = Array.isArray(payloadRecord.agents) ? payloadRecord.agents.filter(isJsonRecord) : [];
-
-  return toToolResponse({
-    source: `${context.baseUrl}/api/agents?${params.toString()}`,
-    page: payloadRecord.page ?? page,
-    limit: payloadRecord.limit ?? limit,
-    filteredTotal: payloadRecord.filteredTotal ?? agents.length,
-    totalAgents: payloadRecord.totalAgents ?? agents.length,
-    activatedAgents: payloadRecord.activatedAgents ?? 0,
-    agents: agents.map((agent) => ({
-      rank: agent.rank ?? null,
-      agentId: agent.agentId ?? null,
-      name: agent.name ?? null,
-      owner: agent.owner ?? agent.creator ?? null,
-      gatewayReadinessStatus: agent.gatewayReadinessStatus ?? "UNCONFIGURED",
-      rankScore: agent.rankScore ?? null,
-      txCount: agent.txCount ?? null,
-    })),
-  });
-};
-
-const toolGetAgentDetails = async (
-  argumentsObject: Record<string, unknown>,
-  context: { baseUrl: string; timeoutMs: number },
-): Promise<Record<string, unknown>> => {
-  const agentId = normalizeString(argumentsObject.agent_id);
-  if (!agentId) {
-    throw new Error("agent_id is required.");
-  }
-
-  const params = new URLSearchParams({
-    q: agentId,
-    limit: "100",
-    page: "1",
-  });
-  const payload = await fetchJson(context.baseUrl, `/api/agents?${params.toString()}`, context.timeoutMs);
-  const payloadRecord = isJsonRecord(payload) ? payload : {};
-  const agents = Array.isArray(payloadRecord.agents) ? payloadRecord.agents.filter(isJsonRecord) : [];
-  const normalizedAgentId = agentId.toLowerCase();
-
-  const match =
-    agents.find((agent) => String(agent.agentId || "").toLowerCase() === normalizedAgentId) ??
-    agents.find((agent) => String(agent.address || "").toLowerCase() === normalizedAgentId) ??
-    agents[0];
-
-  if (!match) {
-    throw new Error(`No agent found for '${agentId}'.`);
-  }
-
-  return toToolResponse({
-    source: `${context.baseUrl}/api/agents?${params.toString()}`,
-    query: agentId,
-    rank: match.rank ?? null,
-    agentId: match.agentId ?? null,
-    name: match.name ?? null,
-    address: match.address ?? null,
-    owner: match.owner ?? match.creator ?? null,
-    status: match.status ?? null,
-    tier: match.tier ?? null,
-    txCount: match.txCount ?? null,
-    reputation: match.reputation ?? null,
-    rankScore: match.rankScore ?? null,
-    gatewayReadinessStatus: match.gatewayReadinessStatus ?? "UNCONFIGURED",
-    gatewayLastCanaryCheckedAt: match.gatewayLastCanaryCheckedAt ?? null,
-    gatewayLastCanaryPassedAt: match.gatewayLastCanaryPassedAt ?? null,
-  });
-};
-
-const toolGetPaymentRequirements = async (
-  argumentsObject: Record<string, unknown>,
-  context: { baseUrl: string; timeoutMs: number },
-): Promise<Record<string, unknown>> => {
-  const serviceSlug = normalizeString(argumentsObject.service_slug);
-  if (!serviceSlug) {
-    throw new Error("service_slug is required.");
-  }
-
-  const params = new URLSearchParams({ service: serviceSlug });
-  const payload = await fetchJson(context.baseUrl, `/api/pricing?${params.toString()}`, context.timeoutMs);
-  const payloadRecord = isJsonRecord(payload) ? payload : {};
-  const service = isJsonRecord(payloadRecord.service) ? payloadRecord.service : null;
-  const gate = isJsonRecord(payloadRecord.gate) ? payloadRecord.gate : null;
-
-  return toToolResponse({
-    source: `${context.baseUrl}/api/pricing?${params.toString()}`,
-    serviceSlug,
-    gateEndpoint: `${context.baseUrl}/api/gate/${encodeURIComponent(serviceSlug)}`,
-    preferredChainId: payloadRecord.preferredChainId ?? null,
-    creditPriceWei: payloadRecord.creditPriceWei ?? null,
-    requestCostCredits: service?.cost ?? gate?.defaultRequestCreditCost ?? null,
-    requestCostSource: service?.source ?? "default",
-    x402: isJsonRecord(payloadRecord.x402)
-      ? payloadRecord.x402
-      : {
-          supported: true,
-          rankEligible: true,
-          reportingMode: "merchant-signed",
-          supportedSchemes: ["exact"],
-          rankEligibleAssets: ["USDC"],
-        },
-  });
-};
-
 const toolGetWireQuote = async (
   argumentsObject: Record<string, unknown>,
   context: { baseUrl: string; timeoutMs: number },
@@ -330,25 +174,20 @@ const toolGetWireQuote = async (
     throw new Error("provider_address, evaluator_address, and positive principal_amount are required.");
   }
 
-  const payload = await fetchJson(
-    context.baseUrl,
-    "/api/wire/quote",
-    context.timeoutMs,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        provider: providerAddress,
-        evaluator: evaluatorAddress,
-        client: clientAddress || undefined,
-        principalAmount,
-        settlementAsset,
-        chainId,
-      }),
+  const payload = await fetchJson(context.baseUrl, "/api/wire/quote", context.timeoutMs, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
     },
-  );
+    body: JSON.stringify({
+      provider: providerAddress,
+      evaluator: evaluatorAddress,
+      client: clientAddress || undefined,
+      principalAmount,
+      settlementAsset,
+      chainId,
+    }),
+  });
 
   return toToolResponse({
     source: `${context.baseUrl}/api/wire/quote`,
@@ -392,11 +231,6 @@ const handleToolCall = async (
       ? (params.arguments as Record<string, unknown>)
       : {};
 
-  if (toolName === "list_agents") return toolListAgents(args, context);
-  if (toolName === "get_agent_details") return toolGetAgentDetails(args, context);
-  if (toolName === "get_payment_requirements") return toolGetPaymentRequirements(args, context);
-  if (toolName === "get_wire_quote") return toolGetWireQuote(args, context);
-  if (toolName === "get_wire_job_status") return toolGetWireJobStatus(args, context);
   if (toolName === "check_x402_route") {
     const loaded = await loadStaticRouteFeedArtifact();
     const routeQuery = normalizeString(args.route);
@@ -427,7 +261,13 @@ const handleToolCall = async (
       matches: found.matches.slice(0, limit),
     });
   }
-  throw new Error(`Unsupported tool '${toolName}'.`);
+
+  if (toolName === "get_wire_quote") return toolGetWireQuote(args, context);
+  if (toolName === "get_wire_job_status") return toolGetWireJobStatus(args, context);
+
+  throw new Error(
+    `Unsupported or retired tool '${toolName}'. Active tools: check_x402_route, get_wire_quote, get_wire_job_status.`,
+  );
 };
 
 export async function GET(request: NextRequest): Promise<NextResponse> {

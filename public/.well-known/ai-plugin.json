@@ -2,8 +2,8 @@
   "schema_version": "v1",
   "name_for_human": "Ghost Protocol",
   "name_for_model": "ghost_protocol",
-  "description_for_human": "Inspect Base Mainnet x402 observed payment terms, payee continuity, price drift, and ERC-8004 agent trust snapshots.",
-  "description_for_model": "Use this plugin to inspect Ghost Protocol's signed Base Mainnet x402 route radar feed (GET /api/trust/feed and GET /api/trust/lookup?route=...) before signing x402 USDC payments, and to read archived Base ERC-8004 agent profiles (/api/agents and /api/agents/{id}/trust). Legacy GhostGate Express (/api/gate/*) is retired (410 Gone); paid POST /api/trust/preflight is gated off (503) in Free Radar mode.",
+  "description_for_human": "Inspect Base Mainnet x402 observed payment terms, payee wallet continuity, and 7-day price drift before AI agents pay USDC.",
+  "description_for_model": "Use this plugin to inspect Ghost Protocol's EIP-191 signed Base Mainnet x402 route radar feed (GET /api/trust/feed and GET /api/trust/lookup?route=...) before signing x402 USDC payments. Legacy GhostRank (/api/agents) and GhostGate Express (/api/gate/*) are retired (410 Gone); paid POST /api/trust/preflight is gated off (503) in Free Radar mode.",
   "auth": {
     "type": "none"
   },
