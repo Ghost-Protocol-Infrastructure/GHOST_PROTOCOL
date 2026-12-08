@@ -368,6 +368,7 @@ const HomePage = () => {
               <span className="text-neutral-500 font-bold mb-1">Network</span>
               <Link href="/rank" className="hover:text-red-500 transition-colors">Base Mainnet</Link>
               <Link href="/api/trust/feed" className="hover:text-red-500 transition-colors">Signed Feed</Link>
+              <Link href="/guides/x402-agent-payment-security" className="hover:text-red-500 transition-colors">x402_Security_Guide</Link>
             </div>
             <div className="flex flex-col gap-3">
               <span className="text-neutral-500 font-bold mb-1">Links</span>

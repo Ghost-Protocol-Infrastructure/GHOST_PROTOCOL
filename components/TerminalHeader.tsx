@@ -41,6 +41,12 @@ export default function TerminalHeader({ title, className = "" }: TerminalHeader
           >
             /dashboard
           </Link>
+          <Link
+            href="/guides/x402-agent-payment-security"
+            className="text-[10px] font-regular tracking-[0.2em] text-neutral-500 transition hover:text-red-500"
+          >
+            /guide
+          </Link>
         </nav>
       </div>
       <div className="flex items-center gap-4">

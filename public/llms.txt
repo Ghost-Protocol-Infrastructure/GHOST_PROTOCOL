@@ -6,6 +6,7 @@ Primary surfaces:
 - Home: https://ghostprotocol.cc/
 - Live Base x402 Route Radar: https://ghostprotocol.cc/rank
 - Pre-Flight Route Inspector & Integration Hub: https://ghostprotocol.cc/dashboard
+- x402 Agent Payment Security Guide: https://ghostprotocol.cc/guides/x402-agent-payment-security
 
 Machine-readable API & discovery artifacts:
 - Signed x402 Route Feed (static, zero-DB): https://ghostprotocol.cc/api/trust/feed

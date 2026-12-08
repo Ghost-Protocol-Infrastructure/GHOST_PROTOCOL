@@ -1,0 +1,25 @@
+import type { MetadataRoute } from "next";
+
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: [
+      {
+        userAgent: "*",
+        allow: [
+          "/",
+          "/rank",
+          "/dashboard",
+          "/guides/",
+          "/llms.txt",
+          "/openapi.json",
+          "/.well-known/",
+          "/api/trust/feed",
+          "/api/mcp/read-only",
+        ],
+        disallow: ["/api/admin/", "/api/gate/", "/api/agents"],
+      },
+    ],
+    sitemap: "https://ghostprotocol.cc/sitemap.xml",
+    host: "https://ghostprotocol.cc",
+  };
+}

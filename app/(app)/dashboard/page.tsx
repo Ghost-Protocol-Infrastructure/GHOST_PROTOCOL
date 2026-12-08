@@ -245,8 +245,8 @@ function DashboardInspectorContent() {
   const sdkSnippet = `import { createGhostGuardedFetch, GhostGuardBlockedError } from "@ghostgate/sdk/guard";
 
 const guardedFetch = createGhostGuardedFetch({
-  walletClient, // viem WalletClient on Base Mainnet (8453)
-  feedUrl: "https://ghostprotocol.cc/api/trust/feed",
+  privateKey: process.env.AGENT_PRIVATE_KEY as \`0x\${string}\`,
+  pinnedIssuerAddress: "0x64791187b139098ecdb221c189321611730a543f",
   mode: "enforce", // or "shadow" for dry-run telemetry
   maxTotalSpendAtomic: 50_000n, // $0.05 USDC per-call hard cap
 });
@@ -256,7 +256,11 @@ try {
   const data = await response.json();
 } catch (error) {
   if (error instanceof GhostGuardBlockedError) {
-    console.error("Blocked before signing:", error.verdict.decision, error.verdict.reasonCodes);
+    console.error(
+      "Blocked before signing:",
+      error.evaluation.decision,
+      error.evaluation.reasonCodes,
+    );
   }
 }`;
 
