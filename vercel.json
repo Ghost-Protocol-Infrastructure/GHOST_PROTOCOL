@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "feed-snapshots": false
+    }
+  }
+}

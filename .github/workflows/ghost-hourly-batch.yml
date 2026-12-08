@@ -70,9 +70,10 @@ jobs:
           fi
 
           cp "${FEED_TMP}" "${WORKTREE_DIR}/ghost-route-feed-v1.json"
+          printf '{\n  "git": {\n    "deploymentEnabled": false\n  }\n}\n' > "${WORKTREE_DIR}/vercel.json"
           (
             cd "${WORKTREE_DIR}"
-            git add ghost-route-feed-v1.json
+            git add ghost-route-feed-v1.json vercel.json
             if git diff --cached --quiet; then
               echo "No feed changes to publish."
             else
