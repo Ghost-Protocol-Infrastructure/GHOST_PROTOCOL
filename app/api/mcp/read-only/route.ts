@@ -19,32 +19,58 @@ type JsonRpcRequest = {
 const TOOL_DEFINITIONS = [
   {
     name: "check_x402_route",
+    title: "Check x402 Route Radar",
     description:
-      "Inspect observed x402 payment terms, payee stability, price drift, and handshake latency from Ghost's pre-signed static route feed (zero DB latency).",
+      "Inspect observed x402 payment terms, payee stability, price drift, and handshake latency on Base Mainnet from Ghost's pre-signed static route feed (zero DB latency).",
+    annotations: {
+      title: "Check x402 Route Radar",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     inputSchema: {
       type: "object",
       properties: {
         route: {
           type: "string",
-          description: "HTTPS x402 endpoint URL, host, or payTo address. Omit to list top monitored Base x402 routes.",
+          description:
+            "HTTPS x402 endpoint URL, host, or payTo wallet address (0x...). Omit to list top monitored Base Mainnet x402 routes.",
         },
-        limit: { type: "integer", minimum: 1, maximum: 50, default: 25 },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 50,
+          default: 25,
+          description: "Maximum number of matching x402 routes to return (1-50).",
+        },
       },
       additionalProperties: false,
     },
   },
   {
     name: "get_wire_quote",
-    description: "Create a GhostWire quote for a potential ERC-8183 escrow job.",
+    title: "Get GhostWire Escrow Quote",
+    description: "Request a GhostWire ERC-8183 escrow fee and execution quote on Base Mainnet.",
+    annotations: {
+      title: "Get GhostWire Escrow Quote",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     inputSchema: {
       type: "object",
       properties: {
-        provider_address: { type: "string", description: "Provider wallet address." },
-        evaluator_address: { type: "string", description: "Evaluator wallet address." },
-        principal_amount: { type: "string", description: "USDC amount in atomic units (6 decimals)." },
-        chain_id: { type: "integer", description: "Target chain id (8453 for Base mainnet)." },
-        settlement_asset: { type: "string", description: "Settlement asset symbol. Default USDC." },
-        client_address: { type: "string", description: "Optional client wallet address." },
+        provider_address: { type: "string", description: "Provider EVM wallet address (0x...)." },
+        evaluator_address: { type: "string", description: "Evaluator EVM wallet address (0x...)." },
+        principal_amount: {
+          type: "string",
+          description: "USDC amount in atomic units (6 decimals, e.g. 1000000 for 1 USDC).",
+        },
+        chain_id: { type: "integer", description: "Target EVM chain ID (8453 for Base Mainnet).", default: 8453 },
+        settlement_asset: { type: "string", description: "Settlement token symbol (default USDC).", default: "USDC" },
+        client_address: { type: "string", description: "Optional client EVM wallet address (0x...)." },
       },
       required: ["provider_address", "evaluator_address", "principal_amount"],
       additionalProperties: false,
@@ -52,11 +78,19 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "get_wire_job_status",
-    description: "Fetch current status for one GhostWire job by job_id.",
+    title: "Get GhostWire Job Status",
+    description: "Fetch current on-chain and settlement status for an existing GhostWire ERC-8183 escrow job by job_id.",
+    annotations: {
+      title: "Get GhostWire Job Status",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     inputSchema: {
       type: "object",
       properties: {
-        job_id: { type: "string", description: "GhostWire job id (example: wj_...)." },
+        job_id: { type: "string", description: "GhostWire job identifier (for example: wj_...)." },
       },
       required: ["job_id"],
       additionalProperties: false,
@@ -310,9 +344,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   try {
     if (method === "initialize") {
+      const requestedVersion =
+        typeof message.params?.protocolVersion === "string" && message.params.protocolVersion.trim()
+          ? message.params.protocolVersion.trim()
+          : "2024-11-05";
       return noStoreJson(
         buildResult(id, {
-          protocolVersion: "2024-11-05",
+          protocolVersion: requestedVersion,
           capabilities: { tools: {} },
           serverInfo: {
             name: SERVER_NAME,
@@ -331,8 +369,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
     }
 
+    if (method === "ping") {
+      return noStoreJson(buildResult(id, {}));
+    }
+
     if (method === "tools/list") {
       return noStoreJson(buildResult(id, { tools: TOOL_DEFINITIONS }));
+    }
+
+    if (method === "resources/list") {
+      return noStoreJson(buildResult(id, { resources: [] }));
+    }
+
+    if (method === "resources/templates/list") {
+      return noStoreJson(buildResult(id, { resourceTemplates: [] }));
+    }
+
+    if (method === "prompts/list") {
+      return noStoreJson(buildResult(id, { prompts: [] }));
     }
 
     if (method === "tools/call") {

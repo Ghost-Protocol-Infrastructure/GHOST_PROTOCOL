@@ -1,15 +1,21 @@
 #!/usr/bin/env node
 
 const SERVER_NAME = "ghost-protocol-readonly-mcp";
-const SERVER_VERSION = "0.3.0";
+const SERVER_VERSION = "0.4.0";
 const DEFAULT_BASE_URL = "https://ghostprotocol.cc";
+const DEFAULT_STATIC_FEED_URL =
+  "https://raw.githubusercontent.com/Ghost-Protocol-Infrastructure/GHOST_PROTOCOL/feed-snapshots/ghost-route-feed-v1.json";
 const DEFAULT_TIMEOUT_MS = 15_000;
-const MAX_LIST_LIMIT = 250;
+const FEED_CACHE_TTL_MS = 60_000;
 
 const baseUrl = (process.env.GHOST_MCP_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
+const staticFeedUrl = (process.env.GHOST_STATIC_FEED_URL || DEFAULT_STATIC_FEED_URL).trim();
 const timeoutMs = parsePositiveInt(process.env.GHOST_MCP_TIMEOUT_MS, DEFAULT_TIMEOUT_MS);
 
 let buffer = Buffer.alloc(0);
+let useContentLengthFraming = false;
+let cachedFeed = null;
+let cachedFeedFetchedAtMs = 0;
 
 function parsePositiveInt(raw, fallback) {
   if (!raw) return fallback;
@@ -20,9 +26,13 @@ function parsePositiveInt(raw, fallback) {
 
 function writeMessage(message) {
   const json = JSON.stringify(message);
-  const payload = Buffer.from(json, "utf8");
-  const header = Buffer.from(`Content-Length: ${payload.length}\r\n\r\n`, "utf8");
-  process.stdout.write(Buffer.concat([header, payload]));
+  if (useContentLengthFraming) {
+    const payload = Buffer.from(json, "utf8");
+    const header = Buffer.from(`Content-Length: ${payload.length}\r\n\r\n`, "utf8");
+    process.stdout.write(Buffer.concat([header, payload]));
+    return;
+  }
+  process.stdout.write(`${json}\n`);
 }
 
 function writeResult(id, result) {
@@ -47,7 +57,7 @@ function writeError(id, code, message, data) {
 
 function parseHeaders(rawHeaders) {
   const headers = new Map();
-  const lines = rawHeaders.split("\r\n");
+  const lines = rawHeaders.split(/\r?\n/);
   for (const line of lines) {
     if (!line) continue;
     const separatorIndex = line.indexOf(":");
@@ -60,32 +70,82 @@ function parseHeaders(rawHeaders) {
 }
 
 function parseIncomingBuffer() {
-  while (true) {
-    const separatorIndex = buffer.indexOf("\r\n\r\n");
-    if (separatorIndex < 0) return;
+  while (buffer.length > 0) {
+    // Skip leading whitespace/empty lines between frames
+    let leadingOffset = 0;
+    while (
+      leadingOffset < buffer.length &&
+      (buffer[leadingOffset] === 0x0a ||
+        buffer[leadingOffset] === 0x0d ||
+        buffer[leadingOffset] === 0x20 ||
+        buffer[leadingOffset] === 0x09)
+    ) {
+      leadingOffset += 1;
+    }
+    if (leadingOffset > 0) {
+      buffer = buffer.slice(leadingOffset);
+    }
+    if (buffer.length === 0) return;
 
-    const rawHeaders = buffer.slice(0, separatorIndex).toString("utf8");
-    const headers = parseHeaders(rawHeaders);
-    const contentLengthRaw = headers.get("content-length");
-    const contentLength = Number.parseInt(contentLengthRaw || "", 10);
-    if (!Number.isFinite(contentLength) || contentLength < 0) {
-      buffer = Buffer.alloc(0);
+    // Auto-detect legacy Content-Length framing vs MCP standard newline-delimited JSON-RPC
+    const prefix = buffer.slice(0, Math.min(buffer.length, 32)).toString("utf8");
+    if (/^content-length:/i.test(prefix)) {
+      const crlfSeparator = buffer.indexOf("\r\n\r\n");
+      const lfSeparator = buffer.indexOf("\n\n");
+      let separatorIndex = -1;
+      let separatorLen = 4;
+      if (crlfSeparator >= 0 && (lfSeparator < 0 || crlfSeparator < lfSeparator)) {
+        separatorIndex = crlfSeparator;
+        separatorLen = 4;
+      } else if (lfSeparator >= 0) {
+        separatorIndex = lfSeparator;
+        separatorLen = 2;
+      }
+      if (separatorIndex < 0) return;
+
+      const rawHeaders = buffer.slice(0, separatorIndex).toString("utf8");
+      const headers = parseHeaders(rawHeaders);
+      const contentLength = Number.parseInt(headers.get("content-length") || "", 10);
+      if (!Number.isFinite(contentLength) || contentLength < 0) {
+        buffer = Buffer.alloc(0);
+        return;
+      }
+
+      const messageStart = separatorIndex + separatorLen;
+      const messageEnd = messageStart + contentLength;
+      if (buffer.length < messageEnd) return;
+
+      useContentLengthFraming = true;
+      const messageBody = buffer.slice(messageStart, messageEnd).toString("utf8");
+      buffer = buffer.slice(messageEnd);
+      dispatchRawJson(messageBody);
+      continue;
+    }
+
+    // Standard MCP stdio transport: newline-delimited JSON-RPC
+    const newlineIndex = buffer.indexOf(0x0a);
+    if (newlineIndex < 0) return;
+
+    useContentLengthFraming = false;
+    const line = buffer.slice(0, newlineIndex).toString("utf8").trim();
+    buffer = buffer.slice(newlineIndex + 1);
+    if (!line) continue;
+    dispatchRawJson(line);
+  }
+}
+
+function dispatchRawJson(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        void handleMessage(item);
+      }
       return;
     }
-
-    const messageStart = separatorIndex + 4;
-    const messageEnd = messageStart + contentLength;
-    if (buffer.length < messageEnd) return;
-
-    const messageBody = buffer.slice(messageStart, messageEnd).toString("utf8");
-    buffer = buffer.slice(messageEnd);
-
-    try {
-      const message = JSON.parse(messageBody);
-      void handleMessage(message);
-    } catch {
-      // Ignore malformed payloads to keep the server process alive.
-    }
+    void handleMessage(parsed);
+  } catch {
+    writeError(null, -32700, "Parse error");
   }
 }
 
@@ -118,7 +178,7 @@ function parsePositiveAtomicAmount(value) {
   return normalized;
 }
 
-async function fetchJson(path, init = {}) {
+async function fetchJsonUrl(url, init = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -130,7 +190,7 @@ async function fetchJson(path, init = {}) {
       ...inputHeaders,
     };
 
-    const response = await fetch(`${baseUrl}${path}`, {
+    const response = await fetch(url, {
       ...init,
       method,
       headers,
@@ -154,106 +214,96 @@ async function fetchJson(path, init = {}) {
   }
 }
 
-async function toolListAgents(argumentsObject = {}) {
-  const query = normalizeString(argumentsObject.query);
-  const limit = clampInteger(argumentsObject.limit, 20, 1, MAX_LIST_LIMIT);
-  const page = clampInteger(argumentsObject.page, 1, 1, 10_000);
-  const params = new URLSearchParams({
-    limit: String(limit),
-    page: String(page),
-  });
-  if (query) params.set("q", query);
+async function loadStaticFeed() {
+  const now = Date.now();
+  if (cachedFeed && now - cachedFeedFetchedAtMs < FEED_CACHE_TTL_MS) {
+    return cachedFeed;
+  }
 
-  const payload = await fetchJson(`/api/agents?${params.toString()}`);
-  const agents = Array.isArray(payload.agents) ? payload.agents : [];
+  let artifact = await fetchJsonUrl(staticFeedUrl);
+  if (artifact && artifact.artifact && artifact.artifact.payload) {
+    artifact = artifact.artifact;
+  }
+  if (!artifact || !artifact.payload || !Array.isArray(artifact.payload.routes)) {
+    // Fallback to hosted zero-DB endpoint
+    const fallback = await fetchJsonUrl(`${baseUrl}/api/trust/feed`);
+    artifact = fallback && fallback.artifact ? fallback.artifact : fallback;
+  }
+  if (!artifact || !artifact.payload || !Array.isArray(artifact.payload.routes)) {
+    throw new Error("Unable to load Ghost signed route feed artifact.");
+  }
 
-  const summary = {
-    source: `${baseUrl}/api/agents?${params.toString()}`,
-    page: payload.page ?? page,
-    limit: payload.limit ?? limit,
-    filteredTotal: payload.filteredTotal ?? agents.length,
-    totalAgents: payload.totalAgents ?? agents.length,
-    activatedAgents: payload.activatedAgents ?? 0,
-    agents: agents.map((agent) => ({
-      rank: agent.rank ?? null,
-      agentId: agent.agentId ?? null,
-      name: agent.name ?? null,
-      owner: agent.owner ?? agent.creator ?? null,
-      gatewayReadinessStatus: agent.gatewayReadinessStatus ?? "UNCONFIGURED",
-      rankScore: agent.rankScore ?? null,
-      txCount: agent.txCount ?? null,
-    })),
-  };
-
-  return toToolResponse(summary);
+  cachedFeed = artifact;
+  cachedFeedFetchedAtMs = now;
+  return artifact;
 }
 
-async function toolGetAgentDetails(argumentsObject = {}) {
-  const agentId = normalizeString(argumentsObject.agent_id);
-  if (!agentId) {
-    throw new Error("agent_id is required.");
+function canonicalizeLookupUrl(raw) {
+  try {
+    const parsed = new URL(raw);
+    const protocol = parsed.protocol.toLowerCase();
+    const host = parsed.host.toLowerCase();
+    const pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+    return `${protocol}//${host}${pathname}${parsed.search}`;
+  } catch {
+    return raw.toLowerCase();
   }
-
-  const params = new URLSearchParams({
-    q: agentId,
-    limit: "100",
-    page: "1",
-  });
-  const payload = await fetchJson(`/api/agents?${params.toString()}`);
-  const agents = Array.isArray(payload.agents) ? payload.agents : [];
-  const normalizedAgentId = agentId.toLowerCase();
-
-  const match =
-    agents.find((agent) => String(agent.agentId || "").toLowerCase() === normalizedAgentId) ??
-    agents.find((agent) => String(agent.address || "").toLowerCase() === normalizedAgentId) ??
-    agents[0];
-
-  if (!match) {
-    throw new Error(`No agent found for '${agentId}'.`);
-  }
-
-  const details = {
-    source: `${baseUrl}/api/agents?${params.toString()}`,
-    query: agentId,
-    rank: match.rank ?? null,
-    agentId: match.agentId ?? null,
-    name: match.name ?? null,
-    address: match.address ?? null,
-    owner: match.owner ?? match.creator ?? null,
-    status: match.status ?? null,
-    tier: match.tier ?? null,
-    txCount: match.txCount ?? null,
-    reputation: match.reputation ?? null,
-    rankScore: match.rankScore ?? null,
-    gatewayReadinessStatus: match.gatewayReadinessStatus ?? "UNCONFIGURED",
-    gatewayLastCanaryCheckedAt: match.gatewayLastCanaryCheckedAt ?? null,
-    gatewayLastCanaryPassedAt: match.gatewayLastCanaryPassedAt ?? null,
-  };
-
-  return toToolResponse(details);
 }
 
-async function toolGetPaymentRequirements(argumentsObject = {}) {
-  const serviceSlug = normalizeString(argumentsObject.service_slug);
-  if (!serviceSlug) {
-    throw new Error("service_slug is required.");
+async function toolCheckX402Route(argumentsObject = {}) {
+  const artifact = await loadStaticFeed();
+  const payload = artifact.payload;
+  const routes = Array.isArray(payload.routes) ? payload.routes : [];
+  const expiresAtMs = Date.parse(payload.expiresAt || "");
+  const isExpired = Number.isFinite(expiresAtMs) ? Date.now() > expiresAtMs : false;
+
+  const routeQuery = normalizeString(argumentsObject.route);
+  const limit = clampInteger(argumentsObject.limit, 25, 1, 50);
+
+  if (!routeQuery) {
+    return toToolResponse({
+      feedSequence: payload.sequence ?? null,
+      feedIssuedAt: payload.issuedAt ?? null,
+      feedExpiresAt: payload.expiresAt ?? null,
+      feedIsExpired: isExpired,
+      totalRoutes: payload.totalRoutes ?? routes.length,
+      liveObservedRoutes: payload.liveObservedRoutes ?? null,
+      routes: routes.slice(0, limit),
+    });
   }
 
-  const params = new URLSearchParams({ service: serviceSlug });
-  const payload = await fetchJson(`/api/pricing?${params.toString()}`);
+  const normalizedTarget = canonicalizeLookupUrl(routeQuery);
+  const needle = routeQuery.toLowerCase();
+  let exactCanonicalUrl = null;
+  const matches = [];
 
-  const requirements = {
-    source: `${baseUrl}/api/pricing?${params.toString()}`,
-    serviceSlug,
-    gateEndpoint: `${baseUrl}/api/gate/${encodeURIComponent(serviceSlug)}`,
-    preferredChainId: payload.preferredChainId ?? null,
-    creditPriceWei: payload.creditPriceWei ?? null,
-    requestCostCredits: payload.service?.cost ?? payload.gate?.defaultRequestCreditCost ?? null,
-    requestCostSource: payload.service?.source ?? "default",
-    x402: payload.x402 ?? null,
-  };
+  for (const entry of routes) {
+    const canonicalUrl = String(entry.canonicalUrl || "");
+    if (canonicalUrl.toLowerCase() === normalizedTarget) {
+      exactCanonicalUrl = canonicalUrl;
+      matches.unshift(entry);
+      continue;
+    }
+    const host = String(entry.host || "").toLowerCase();
+    const payTo = String(entry.observedPayTo || "").toLowerCase();
+    if (
+      canonicalUrl.toLowerCase().includes(needle) ||
+      host.includes(needle) ||
+      (payTo && payTo === needle)
+    ) {
+      matches.push(entry);
+    }
+  }
 
-  return toToolResponse(requirements);
+  return toToolResponse({
+    feedSequence: payload.sequence ?? null,
+    feedIssuedAt: payload.issuedAt ?? null,
+    feedExpiresAt: payload.expiresAt ?? null,
+    feedIsExpired: isExpired,
+    exactCanonicalUrl,
+    matchCount: matches.length,
+    matches: matches.slice(0, limit),
+  });
 }
 
 async function toolGetWireQuote(argumentsObject = {}) {
@@ -268,7 +318,7 @@ async function toolGetWireQuote(argumentsObject = {}) {
     throw new Error("provider_address, evaluator_address, and positive principal_amount are required.");
   }
 
-  const payload = await fetchJson("/api/wire/quote", {
+  const payload = await fetchJsonUrl(`${baseUrl}/api/wire/quote`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -304,7 +354,7 @@ async function toolGetWireJobStatus(argumentsObject = {}) {
   }
 
   const encodedJobId = encodeURIComponent(jobId);
-  const payload = await fetchJson(`/api/wire/jobs/${encodedJobId}`);
+  const payload = await fetchJsonUrl(`${baseUrl}/api/wire/jobs/${encodedJobId}`);
 
   return toToolResponse({
     source: `${baseUrl}/api/wire/jobs/${encodedJobId}`,
@@ -315,54 +365,56 @@ async function toolGetWireJobStatus(argumentsObject = {}) {
 
 const TOOL_DEFINITIONS = [
   {
-    name: "list_agents",
-    description: "List GhostRank agents with optional search query and pagination.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "Optional search query." },
-        limit: { type: "integer", minimum: 1, maximum: MAX_LIST_LIMIT, default: 20 },
-        page: { type: "integer", minimum: 1, default: 1 },
-      },
-      additionalProperties: false,
+    name: "check_x402_route",
+    title: "Check x402 Route Radar",
+    description:
+      "Inspect observed x402 payment terms, payee stability, price drift, and handshake latency on Base Mainnet from Ghost's pre-signed static route feed (zero DB latency).",
+    annotations: {
+      title: "Check x402 Route Radar",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
     },
-  },
-  {
-    name: "get_agent_details",
-    description: "Fetch details for one agent by agent_id (or address).",
     inputSchema: {
       type: "object",
       properties: {
-        agent_id: { type: "string", description: "Agent ID or agent address." },
+        route: {
+          type: "string",
+          description:
+            "HTTPS x402 endpoint URL, host, or payTo wallet address (0x...). Omit to list top monitored Base Mainnet x402 routes.",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 50,
+          default: 25,
+          description: "Maximum number of matching x402 routes to return (1-50).",
+        },
       },
-      required: ["agent_id"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "get_payment_requirements",
-    description: "Fetch authoritative payment requirements for a service slug.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        service_slug: { type: "string", description: "Service slug such as agent-18755." },
-      },
-      required: ["service_slug"],
       additionalProperties: false,
     },
   },
   {
     name: "get_wire_quote",
-    description: "Create a GhostWire quote for a potential escrow job.",
+    title: "Get GhostWire Escrow Quote",
+    description: "Request a GhostWire ERC-8183 escrow fee and execution quote on Base Mainnet.",
+    annotations: {
+      title: "Get GhostWire Escrow Quote",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     inputSchema: {
       type: "object",
       properties: {
-        provider_address: { type: "string", description: "Provider wallet address." },
-        evaluator_address: { type: "string", description: "Evaluator wallet address." },
-        principal_amount: { type: "string", description: "USDC amount in atomic units (6 decimals)." },
-        chain_id: { type: "integer", description: "Target chain id (8453 for Base mainnet)." },
-        settlement_asset: { type: "string", description: "Settlement asset symbol. Default USDC." },
-        client_address: { type: "string", description: "Optional client wallet address." },
+        provider_address: { type: "string", description: "Provider EVM wallet address (0x...)." },
+        evaluator_address: { type: "string", description: "Evaluator EVM wallet address (0x...)." },
+        principal_amount: { type: "string", description: "USDC amount in atomic units (6 decimals, e.g. 1000000 for 1 USDC)." },
+        chain_id: { type: "integer", description: "Target EVM chain ID (8453 for Base Mainnet).", default: 8453 },
+        settlement_asset: { type: "string", description: "Settlement token symbol (default USDC).", default: "USDC" },
+        client_address: { type: "string", description: "Optional client EVM wallet address (0x...)." },
       },
       required: ["provider_address", "evaluator_address", "principal_amount"],
       additionalProperties: false,
@@ -370,11 +422,19 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "get_wire_job_status",
-    description: "Fetch current status for one GhostWire job by job_id.",
+    title: "Get GhostWire Job Status",
+    description: "Fetch current on-chain and settlement status for an existing GhostWire ERC-8183 escrow job by job_id.",
+    annotations: {
+      title: "Get GhostWire Job Status",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     inputSchema: {
       type: "object",
       properties: {
-        job_id: { type: "string", description: "GhostWire job id (example: wj_...)." },
+        job_id: { type: "string", description: "GhostWire job identifier (for example: wj_...)." },
       },
       required: ["job_id"],
       additionalProperties: false,
@@ -386,23 +446,37 @@ async function handleToolCall(params) {
   const toolName = normalizeString(params?.name);
   const args = params?.arguments && typeof params.arguments === "object" ? params.arguments : {};
 
-  if (toolName === "list_agents") return toolListAgents(args);
-  if (toolName === "get_agent_details") return toolGetAgentDetails(args);
-  if (toolName === "get_payment_requirements") return toolGetPaymentRequirements(args);
+  if (toolName === "check_x402_route") return toolCheckX402Route(args);
   if (toolName === "get_wire_quote") return toolGetWireQuote(args);
   if (toolName === "get_wire_job_status") return toolGetWireJobStatus(args);
-  throw new Error(`Unsupported tool '${toolName}'.`);
+  throw new Error(
+    `Unsupported or retired tool '${toolName}'. Active tools: check_x402_route, get_wire_quote, get_wire_job_status.`,
+  );
 }
 
 async function handleMessage(message) {
   if (!message || typeof message !== "object") return;
   const { id, method, params } = message;
-  if (!method || typeof method !== "string") return;
+  if (!method || typeof method !== "string") {
+    if (id !== undefined) {
+      writeError(id ?? null, -32600, "Invalid Request: missing method");
+    }
+    return;
+  }
+
+  // Notifications have no `id` and must not emit a response
+  if (id === undefined) {
+    return;
+  }
 
   try {
     if (method === "initialize") {
+      const requestedVersion =
+        typeof params?.protocolVersion === "string" && params.protocolVersion.trim()
+          ? params.protocolVersion.trim()
+          : "2024-11-05";
       writeResult(id, {
-        protocolVersion: params?.protocolVersion || "2024-11-05",
+        protocolVersion: requestedVersion,
         capabilities: {
           tools: {},
         },
@@ -414,13 +488,35 @@ async function handleMessage(message) {
       return;
     }
 
-    if (method === "notifications/initialized") {
+    if (method === "ping") {
+      writeResult(id, {});
       return;
     }
 
     if (method === "tools/list") {
       writeResult(id, {
         tools: TOOL_DEFINITIONS,
+      });
+      return;
+    }
+
+    if (method === "resources/list") {
+      writeResult(id, {
+        resources: [],
+      });
+      return;
+    }
+
+    if (method === "resources/templates/list") {
+      writeResult(id, {
+        resourceTemplates: [],
+      });
+      return;
+    }
+
+    if (method === "prompts/list") {
+      writeResult(id, {
+        prompts: [],
       });
       return;
     }
