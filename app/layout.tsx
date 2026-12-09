@@ -7,7 +7,11 @@ import Providers from "./providers";
 
 export const metadata: Metadata = {
   title: "GHOST_PROTOCOL",
-  description: "Infrastructure for the Agentic Economy",
+  description:
+    "Pre-flight x402 payment safety radar, pre-signing guard SDK, read-only MCP server, and ERC-8183 escrow on Base Mainnet.",
+  verification: {
+    google: "g2DV4H7YZGdI41STRh-HdEC6MaQTDBqTQV_u30h3D8o",
+  },
 };
 
 export default function RootLayout({
