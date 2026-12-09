@@ -1,5 +1,6 @@
 # Ghost Protocol
 
+[![Ghost Protocol MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Ghost-Protocol-Infrastructure/GHOST_PROTOCOL/badges/score.svg)](https://glama.ai/mcp/servers/Ghost-Protocol-Infrastructure/GHOST_PROTOCOL)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/ghost-protocol-infrastructure/ghost_protocol)
 [![npm version](https://img.shields.io/npm/v/@ghostgate/sdk.svg)](https://www.npmjs.com/package/@ghostgate/sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)

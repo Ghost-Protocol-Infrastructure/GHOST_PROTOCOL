@@ -161,6 +161,35 @@ export default function X402SecurityGuidePage() {
             <pre className="overflow-x-auto border border-neutral-800 bg-neutral-900/60 p-4 text-xs text-neutral-200">
               <code>{MCP_CONFIG_SNIPPET}</code>
             </pre>
+            <p className="text-xs text-neutral-500">
+              Verified MCP directory listings:{" "}
+              <a
+                href="https://glama.ai/mcp/connectors/cc.ghostprotocol/ghost-protocol"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-neutral-300 underline decoration-neutral-700 underline-offset-4 hover:text-red-400"
+              >
+                Glama MCP Connector
+              </a>{" "}
+              ·{" "}
+              <a
+                href="https://glama.ai/mcp/servers/Ghost-Protocol-Infrastructure/GHOST_PROTOCOL"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-neutral-300 underline decoration-neutral-700 underline-offset-4 hover:text-red-400"
+              >
+                Glama MCP Server
+              </a>{" "}
+              ·{" "}
+              <a
+                href="https://mcpservers.org/servers/ghost-protocol-infrastructure/ghost_protocol"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-neutral-300 underline decoration-neutral-700 underline-offset-4 hover:text-red-400"
+              >
+                mcpservers.org
+              </a>
+            </p>
           </section>
 
           <section className="flex flex-col gap-3 border-t border-neutral-800 pt-6 sm:flex-row sm:items-center sm:justify-between">
