@@ -19,7 +19,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/api/admin/", "/api/gate/", "/api/agents"],
       },
     ],
-    sitemap: "https://ghostprotocol.cc/sitemap.xml",
-    host: "https://ghostprotocol.cc",
+    sitemap: "https://www.ghostprotocol.cc/sitemap.xml",
+    host: "https://www.ghostprotocol.cc",
   };
 }

@@ -6,6 +6,7 @@ import "@rainbow-me/rainbowkit/styles.css";
 import Providers from "./providers";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.ghostprotocol.cc"),
   title: "GHOST_PROTOCOL",
   description:
     "Pre-flight x402 payment safety radar, pre-signing guard SDK, read-only MCP server, and ERC-8183 escrow on Base Mainnet.",

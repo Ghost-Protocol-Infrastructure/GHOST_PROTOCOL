@@ -7,13 +7,13 @@ export const metadata: Metadata = {
   description:
     "Step-by-step guide to protecting x402-fetch, Coinbase AgentKit, and MCP AI agents on Base Mainnet from HTTP 402 payTo wallet swaps, dynamic USDC price spikes, and dead endpoints before signing.",
   alternates: {
-    canonical: "https://ghostprotocol.cc/guides/x402-agent-payment-security",
+    canonical: "https://www.ghostprotocol.cc/guides/x402-agent-payment-security",
   },
   openGraph: {
     title: "How to Protect x402-fetch AI Agents from Wallet-Swap & Price-Spike Attacks on Base",
     description:
       "Verify HTTP 402 payment terms, payee continuity, and 7-day USDC price baselines before your AI agent signs EIP-3009 authorizations on Base.",
-    url: "https://ghostprotocol.cc/guides/x402-agent-payment-security",
+    url: "https://www.ghostprotocol.cc/guides/x402-agent-payment-security",
     type: "article",
   },
 };
@@ -62,14 +62,14 @@ const ARTICLE_JSON_LD = JSON.stringify({
   author: {
     "@type": "Organization",
     name: "Ghost Protocol",
-    url: "https://ghostprotocol.cc",
+    url: "https://www.ghostprotocol.cc",
   },
   publisher: {
     "@type": "Organization",
     name: "Ghost Protocol",
-    url: "https://ghostprotocol.cc",
+    url: "https://www.ghostprotocol.cc",
   },
-  mainEntityOfPage: "https://ghostprotocol.cc/guides/x402-agent-payment-security",
+  mainEntityOfPage: "https://www.ghostprotocol.cc/guides/x402-agent-payment-security",
   proficiencyLevel: "Beginner",
   dependencies: "@ghostgate/sdk, x402-fetch, viem",
 });
