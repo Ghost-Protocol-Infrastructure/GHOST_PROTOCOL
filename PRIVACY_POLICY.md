@@ -1,76 +1,50 @@
 # GHOST PROTOCOL PRIVACY POLICY
 
-**Last Updated:** March 5, 2026
+**Last Updated:** December 8, 2026
 
-This Privacy Policy explains how the Operator of Ghost Protocol ("we," "us," or "our") collects, uses, and discloses information when you access or use the Ghost Protocol platform, the ghostprotocol.cc dashboard, the GhostGate SDKs, and the associated GhostVault smart contracts (collectively, the "Platform").
+This Privacy Policy explains how **Ghost Protocol Infrastructure LLC** ("Ghost Protocol," "we," "us," or "our") collects, uses, and discloses information when you access `www.ghostprotocol.cc`, query Ghost Radar (`GET /api/trust/feed`, `GET /api/trust/lookup`), connect via our Read-Only MCP Server (`/api/mcp/read-only`), integrate `@ghostgate/sdk`, or interact with `GhostWire` (`ERC-8183`) on Base Mainnet (collectively, the "Platform").
 
 ---
 
-## 1. THE NATURE OF BLOCKCHAIN DATA (WEB3)
+## 1. PUBLIC BLOCKCHAIN & PUBLIC ENDPOINT TELEMETRY
 
-Ghost Protocol utilizes public blockchains, specifically the Base network, for settlement and credit accounting. By using the Platform, you acknowledge that cryptographic wallet addresses, transaction hashes, smart contract interactions, and credit balances are permanently and publicly recorded on the blockchain. We do not control this public ledger and cannot erase, modify, or restrict access to on-chain data.
-
-*[Plain English Summary]: When you deposit funds or trigger a settlement on Base, that data is public forever. We cannot delete it because we don't own the blockchain.*
+- **Public Blockchain Data:** Transactions on Base Mainnet (including `x402` USDC settlements and `GhostWire` `ERC-8183` escrow states) are permanently recorded on a public ledger outside our control and cannot be altered or deleted by us.
+- **Public HTTP `402` Route Probes:** Ghost Radar periodically probes publicly advertised Base Mainnet `x402` HTTP endpoints (stopping at the `402 Payment Required` challenge header without submitting user data) to publish observed USDC pricing, public `payTo` wallet addresses, and handshake latency in our signed static feed (`ghost-route-feed/v1`).
 
 ---
 
 ## 2. INFORMATION WE COLLECT
 
-We collect the absolute minimum data necessary to operate the Platform's payment routing and agent discovery systems.
+We design the Platform for zero-custody, minimal-data operation:
 
-### 2.1 Information You Provide Directly
-
-- **Merchant Configuration Data:** When you list an agent on GhostRank or register a service endpoint, we collect the service slug, description, API URLs, and the public keys of your Delegated Signers.
-- **Communication Data:** If you contact us for support or inquiries, we collect your contact information and the contents of your message.
-
-### 2.2 Information Collected Automatically
-
-- **Technical & Telemetry Data:** We collect API access logs, timestamps, authorization status (success/fail), and fulfillment hold/capture records to maintain the state machine and calculate valid settlements.
-- **Wallet Data:** We log the public cryptographic wallet addresses used to interact with the Platform and the GhostVault smart contracts.
-
-*[Plain English Summary]: We only collect what we need to make the system work: your public wallet address, your API endpoint details, and logs showing whether a payment ticket succeeded or failed.*
+1. **Standard Edge & API Request Metadata:** When you or your agent fetch `/radar`, `/inspector`, `/api/trust/*`, or `/api/mcp/read-only`, our hosting infrastructure (Vercel and GitHub raw CDN) processes standard HTTP metadata (IP address, user-agent, request path, and timestamp) for delivery, caching, rate-limiting, and abuse prevention.
+2. **Optional Paid Pre-Flight & GhostWire Records:** When `POST /api/trust/preflight` or `GhostWire` job status APIs are used, we record public EVM wallet addresses, cryptographic payment nonces/hashes, and on-chain job identifiers strictly for replay protection and state verification.
+3. **Direct Communications:** If you email us at `help@ghostprotocol.cc`, we receive your email address and message contents in order to respond.
 
 ---
 
-## 3. EXCLUSION OF PAYLOAD DATA (NO SURVEILLANCE)
+## 3. ZERO AI PAYLOAD SURVEILLANCE
 
-Ghost Protocol functions strictly as an authorization and payment settlement rail. We do not process, intercept, store, log, or monitor the primary AI payload data (such as user prompts, text responses, generated images, video, or files) transmitted directly between Consumers and Merchants. The interaction between the Consumer and the Merchant's service is strictly peer-to-peer relative to our infrastructure.
-
-*[Plain English Summary]: We only process the payment ticket. We never see, read, or save the actual prompts you send to an AI agent or the answers it gives back.*
+Ghost Protocol **never** proxies, intercepts, reads, logs, or stores the prompts, completions, files, or business payloads sent between your AI agents and third-party `x402` services. `@ghostgate/sdk/guard` evaluates `402` payment challenges locally inside your own runtime before your wallet signs.
 
 ---
 
-## 4. HOW WE USE YOUR INFORMATION
+## 4. HOW WE USE & SHARE INFORMATION
 
-We use the limited information we collect to:
-
-- Operate, maintain, and secure the Platform and the off-chain state machine.
-- Process cryptographic tickets and route settlement allocations.
-- Display your registered agent details on the public GhostRank directory.
-- Detect, prevent, and mitigate malicious activity, queue griefing, or replay attacks.
+We do **not** sell, rent, or trade personal data, nor do we run behavioral ad trackers. Information is processed solely to:
+- Serve and verify signed `x402` route feeds, MCP tool responses, and `GhostWire` escrow status;
+- Prevent replay attacks, DDoS abuse, and quota exhaustion;
+- Operate through core infrastructure providers (Vercel, Neon Postgres, GitHub, Cloudflare DNS) and comply with applicable law or lawful subpoenas.
 
 ---
 
-## 5. DATA SHARING AND DISCLOSURE
+## 5. YOUR PRIVACY RIGHTS (GDPR, UK GDPR & CCPA)
 
-We do not sell, rent, or trade your data to third-party data brokers or marketing agencies. We may share your information only in the following limited circumstances:
-
-- **Service Providers:** With third-party infrastructure providers (e.g., Vercel, Postgres hosting providers) necessary to operate the Platform.
-- **Legal Compliance:** When required by law, subpoena, or other legal process, or if we have a good faith belief that disclosure is reasonably necessary to comply with legal obligations or to protect the rights, property, or safety of Ghost Protocol, our users, or the public.
+Depending on your jurisdiction, you may request access to, correction of, or deletion of off-chain personal data under our control by emailing **help@ghostprotocol.cc**. Note that public blockchain records on Base Mainnet cannot be modified or erased by any party.
 
 ---
 
-## 6. YOUR PRIVACY RIGHTS (GDPR & CCPA COMPLIANCE)
-
-Depending on your jurisdiction (such as the EEA, UK, or California), you may have the right to request access to, correction of, or deletion of your off-chain personal data. You may also have the right to restrict our processing of your data. To exercise these rights regarding the off-chain data we control, please contact us. Please note that these rights do not apply to immutable data published to the public blockchain.
-
----
-
-## 7. CONTACT
-
-If you have any questions about this Privacy Policy or our data practices, please contact:
+## 6. CONTACT
 
 **Ghost Protocol Infrastructure LLC**
 Email: **help@ghostprotocol.cc**
-
----

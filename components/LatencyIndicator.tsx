@@ -33,16 +33,13 @@ export default function LatencyIndicator({
       const startedAt = Date.now();
 
       try {
-        const response = await fetch("/api/telemetry/pulse", {
-          method: "GET",
+        const response = await fetch("/.well-known/mcp.json", {
+          method: "HEAD",
           cache: "no-store",
-          headers: {
-            "cache-control": "no-cache",
-          },
         });
 
         if (!response.ok) {
-          throw new Error(`Pulse request failed: ${response.status}`);
+          throw new Error(`Latency probe failed: ${response.status}`);
         }
 
         setLatencyMs(Math.max(0, Date.now() - startedAt));
@@ -58,7 +55,7 @@ export default function LatencyIndicator({
     void checkLatency();
     const intervalId = window.setInterval(() => {
       void checkLatency();
-    }, 5_000);
+    }, 30_000);
 
     return () => {
       isActive = false;

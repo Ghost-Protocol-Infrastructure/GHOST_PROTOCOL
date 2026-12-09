@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "ghost-protocol-readonly-mcp",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "authentication": {
     "required": false,
@@ -9,93 +9,73 @@
   },
   "tools": [
     {
-      "name": "list_agents",
-      "description": "List GhostRank agents with optional search query and pagination.",
+      "name": "check_x402_route",
+      "title": "Check x402 Route Radar",
+      "description": "Inspect observed x402 payment terms, payee stability, price drift, and handshake latency on Base Mainnet from Ghost's pre-signed static route feed (zero DB latency).",
+      "annotations": {
+        "title": "Check x402 Route Radar",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
-          "query": {
+          "route": {
             "type": "string",
-            "description": "Optional search query."
+            "description": "HTTPS x402 endpoint URL, host, or payTo wallet address (0x...). Omit to list top monitored Base Mainnet x402 routes."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 250,
-            "default": 20
-          },
-          "page": {
-            "type": "integer",
-            "minimum": 1,
-            "default": 1
+            "maximum": 50,
+            "default": 25,
+            "description": "Maximum number of matching x402 routes to return (1-50)."
           }
         },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "get_agent_details",
-      "description": "Fetch details for one agent by agent_id (or address).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "agent_id": {
-            "type": "string",
-            "description": "Agent ID or agent address."
-          }
-        },
-        "required": [
-          "agent_id"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "get_payment_requirements",
-      "description": "Fetch authoritative payment requirements for a service slug.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service_slug": {
-            "type": "string",
-            "description": "Service slug such as agent-18755."
-          }
-        },
-        "required": [
-          "service_slug"
-        ],
         "additionalProperties": false
       }
     },
     {
       "name": "get_wire_quote",
-      "description": "Create a GhostWire quote for a potential escrow job.",
+      "title": "Get GhostWire Escrow Quote",
+      "description": "Request a GhostWire ERC-8183 escrow fee and execution quote on Base Mainnet.",
+      "annotations": {
+        "title": "Get GhostWire Escrow Quote",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
           "provider_address": {
             "type": "string",
-            "description": "Provider wallet address."
+            "description": "Provider EVM wallet address (0x...)."
           },
           "evaluator_address": {
             "type": "string",
-            "description": "Evaluator wallet address."
+            "description": "Evaluator EVM wallet address (0x...)."
           },
           "principal_amount": {
             "type": "string",
-            "description": "USDC amount in atomic units (6 decimals)."
+            "description": "USDC amount in atomic units (6 decimals, e.g. 1000000 for 1 USDC)."
           },
           "chain_id": {
             "type": "integer",
-            "description": "Target chain id (8453 for Base mainnet)."
+            "description": "Target EVM chain ID (8453 for Base Mainnet).",
+            "default": 8453
           },
           "settlement_asset": {
             "type": "string",
-            "description": "Settlement asset symbol. Default USDC."
+            "description": "Settlement token symbol (default USDC).",
+            "default": "USDC"
           },
           "client_address": {
             "type": "string",
-            "description": "Optional client wallet address."
+            "description": "Optional client EVM wallet address (0x...)."
           }
         },
         "required": [
@@ -108,13 +88,21 @@
     },
     {
       "name": "get_wire_job_status",
-      "description": "Fetch current status for one GhostWire job by job_id.",
+      "title": "Get GhostWire Job Status",
+      "description": "Fetch current on-chain and settlement status for an existing GhostWire ERC-8183 escrow job by job_id.",
+      "annotations": {
+        "title": "Get GhostWire Job Status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
           "job_id": {
             "type": "string",
-            "description": "GhostWire job id (example: wj_...)."
+            "description": "GhostWire job identifier (for example: wj_...)."
           }
         },
         "required": [

@@ -29,8 +29,11 @@ export default async function PrivacyPage() {
             <Link href="/" className="text-neutral-500 transition-colors hover:text-red-500">
               /home
             </Link>
-            <Link href="/rank" className="text-neutral-500 transition-colors hover:text-red-500">
-              /rank
+            <Link href="/radar" className="text-neutral-500 transition-colors hover:text-red-500">
+              /radar
+            </Link>
+            <Link href="/inspector" className="text-neutral-500 transition-colors hover:text-red-500">
+              /inspector
             </Link>
             <Link href="/terms" className="text-neutral-500 transition-colors hover:text-red-500">
               /terms

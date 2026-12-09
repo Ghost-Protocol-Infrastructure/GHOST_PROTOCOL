@@ -1,6 +1,5 @@
 import { NextRequest } from "next/server";
 import { type WireContractState } from "@prisma/client";
-import { parsePositiveIntBounded } from "@/lib/fulfillment-route";
 import { prisma } from "@/lib/db";
 import { getGhostWireContractDetails } from "@/lib/ghostwire-direct";
 import {
@@ -28,6 +27,7 @@ import {
   parseWireApprovalMode,
   parseHex32String,
   parseOptionalString,
+  parsePositiveIntBounded,
   parseRequiredString,
 } from "@/lib/ghostwire-route";
 import {

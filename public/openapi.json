@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "https://ghostprotocol.cc"
+      "url": "https://www.ghostprotocol.cc"
     }
   ],
   "paths": {
@@ -209,40 +209,6 @@
           },
           "404": {
             "description": "Job not found"
-          }
-        }
-      }
-    },
-    "/api/agents": {
-      "get": {
-        "deprecated": true,
-        "summary": "Retired ERC-8004 agent directory endpoint (returns 410 Gone)",
-        "operationId": "listAgentsRetired",
-        "responses": {
-          "410": {
-            "description": "Legacy agent directory is retired. Use GET /api/trust/feed or GET /api/trust/lookup."
-          }
-        }
-      }
-    },
-    "/api/gate/{service}": {
-      "get": {
-        "deprecated": true,
-        "summary": "Retired GhostGate Express authorization endpoint (returns 410 Gone)",
-        "operationId": "gateAuthorizeGetRetired",
-        "parameters": [
-          {
-            "name": "service",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "410": {
-            "description": "GhostGate Express is retired. Use direct x402 guarded by @ghostgate/sdk/guard or ERC-8183 GhostWire."
           }
         }
       }

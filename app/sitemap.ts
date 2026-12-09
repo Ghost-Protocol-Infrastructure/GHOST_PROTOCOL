@@ -12,13 +12,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1.0,
     },
     {
-      url: `${BASE_URL}/rank`,
+      url: `${BASE_URL}/radar`,
       lastModified: now,
       changeFrequency: "hourly",
       priority: 0.95,
     },
     {
-      url: `${BASE_URL}/dashboard`,
+      url: `${BASE_URL}/inspector`,
       lastModified: now,
       changeFrequency: "daily",
       priority: 0.9,

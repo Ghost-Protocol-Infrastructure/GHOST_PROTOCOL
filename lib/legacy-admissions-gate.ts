@@ -16,7 +16,7 @@ export const expressDeprecatedResponse = (): NextResponse =>
       code: 410,
       errorCode: "EXPRESS_RAIL_DEPRECATED",
       error:
-        "GhostGate Express prepaid ETH credits are retired. Use open x402 endpoints with @ghostgate/sdk/guard or direct on-chain GhostVault withdrawal if your wallet holds a legacy merchant balance.",
+        "GhostGate Express prepaid ETH credits are retired. Use open x402 endpoints guarded by @ghostgate/sdk/guard or ERC-8183 GhostWire escrow.",
     },
     {
       status: 410,

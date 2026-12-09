@@ -1,8 +1,83 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAddress } from "viem";
-import { parseJsonBodyWithLimit } from "@/lib/fulfillment-route";
 
 export const GHOSTWIRE_JSON_BODY_MAX_BYTES = 32 * 1024;
+
+export const parsePositiveIntBounded = (input: {
+  value: string | null;
+  fallback: number;
+  max: number;
+}): number => {
+  const raw = input.value?.trim();
+  if (!raw) return input.fallback;
+  if (!/^\d+$/.test(raw)) return input.fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) return input.fallback;
+  return Math.min(parsed, input.max);
+};
+
+export const parseJsonBodyWithLimit = async (
+  request: NextRequest,
+  options?: {
+    maxBytes?: number;
+    invalidJsonErrorCode?: string;
+    payloadTooLargeErrorCode?: string;
+  },
+): Promise<
+  | { ok: true; body: unknown }
+  | {
+      ok: false;
+      status: 400 | 413;
+      error: string;
+      errorCode: string;
+    }
+> => {
+  const maxBytes = Math.max(1_024, options?.maxBytes ?? GHOSTWIRE_JSON_BODY_MAX_BYTES);
+  const contentLengthRaw = request.headers.get("content-length")?.trim();
+  if (contentLengthRaw && /^\d+$/.test(contentLengthRaw)) {
+    const contentLength = Number.parseInt(contentLengthRaw, 10);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        error: "Request body too large.",
+        errorCode: options?.payloadTooLargeErrorCode ?? "PAYLOAD_TOO_LARGE",
+      };
+    }
+  }
+
+  let rawBody = "";
+  try {
+    rawBody = await request.text();
+  } catch {
+    return {
+      ok: false,
+      status: 400,
+      error: "Invalid JSON body.",
+      errorCode: options?.invalidJsonErrorCode ?? "INVALID_JSON_BODY",
+    };
+  }
+
+  if (Buffer.byteLength(rawBody, "utf8") > maxBytes) {
+    return {
+      ok: false,
+      status: 413,
+      error: "Request body too large.",
+      errorCode: options?.payloadTooLargeErrorCode ?? "PAYLOAD_TOO_LARGE",
+    };
+  }
+
+  try {
+    return { ok: true, body: JSON.parse(rawBody) };
+  } catch {
+    return {
+      ok: false,
+      status: 400,
+      error: "Invalid JSON body.",
+      errorCode: options?.invalidJsonErrorCode ?? "INVALID_JSON_BODY",
+    };
+  }
+};
 
 export const ghostWireJson = (body: unknown, status = 200): NextResponse =>
   NextResponse.json(body, {

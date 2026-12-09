@@ -29,8 +29,11 @@ export default async function TermsPage() {
             <Link href="/" className="text-neutral-500 transition-colors hover:text-red-500">
               /home
             </Link>
-            <Link href="/rank" className="text-neutral-500 transition-colors hover:text-red-500">
-              /rank
+            <Link href="/radar" className="text-neutral-500 transition-colors hover:text-red-500">
+              /radar
+            </Link>
+            <Link href="/inspector" className="text-neutral-500 transition-colors hover:text-red-500">
+              /inspector
             </Link>
             <span className="text-neutral-200">/terms</span>
             <Link href="/privacy" className="text-neutral-500 transition-colors hover:text-red-500">

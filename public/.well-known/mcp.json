@@ -4,7 +4,7 @@
   "description": "Ghost Protocol read-only MCP server for Base Mainnet x402 pre-flight route inspection (zero-DB) and GhostWire ERC-8183 escrow status.",
   "transport": {
     "type": "jsonrpc-http",
-    "url": "https://ghostprotocol.cc/api/mcp/read-only"
+    "url": "https://www.ghostprotocol.cc/api/mcp/read-only"
   },
   "tools": [
     {
@@ -13,23 +13,23 @@
     },
     {
       "name": "get_wire_quote",
-      "description": "Create a GhostWire quote for a potential ERC-8183 escrow job (returns 503 when hosted operator admissions are paused)."
+      "description": "Request a GhostWire ERC-8183 escrow fee and execution quote on Base Mainnet (returns 503 when hosted operator admissions are paused)."
     },
     {
       "name": "get_wire_job_status",
-      "description": "Fetch current status for one GhostWire job by job_id."
+      "description": "Fetch current on-chain and settlement status for an existing GhostWire ERC-8183 escrow job by job_id."
     }
   ],
   "artifacts": {
-    "trustFeed": "https://ghostprotocol.cc/api/trust/feed",
-    "trustLookup": "https://ghostprotocol.cc/api/trust/lookup",
-    "openapi": "https://ghostprotocol.cc/openapi.json",
-    "llms": "https://ghostprotocol.cc/llms.txt",
-    "aiPlugin": "https://ghostprotocol.cc/.well-known/ai-plugin.json"
+    "trustFeed": "https://www.ghostprotocol.cc/api/trust/feed",
+    "trustLookup": "https://www.ghostprotocol.cc/api/trust/lookup",
+    "openapi": "https://www.ghostprotocol.cc/openapi.json",
+    "llms": "https://www.ghostprotocol.cc/llms.txt",
+    "aiPlugin": "https://www.ghostprotocol.cc/.well-known/ai-plugin.json"
   },
   "contact": {
     "email": "help@ghostprotocol.cc",
-    "legal": "https://ghostprotocol.cc/terms",
-    "privacy": "https://ghostprotocol.cc/privacy"
+    "legal": "https://www.ghostprotocol.cc/terms",
+    "privacy": "https://www.ghostprotocol.cc/privacy"
   }
 }

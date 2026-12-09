@@ -1,213 +1,46 @@
-# SDK Reference
+# SDK Reference (`@ghostgate/sdk`)
 
-This page documents the current SDK surfaces for `Express`, `x402`, and `GhostWire`.
+Install from npm:
 
-## Node SDK (`@ghostgate/sdk`)
+```bash
+npm install @ghostgate/sdk
+```
 
-### `GhostAgent`
+## Pre-Signing `x402` Guard (`@ghostgate/sdk/guard`)
 
-Constructor:
+`createGhostGuardedFetch` wraps `x402-fetch` and evaluates every incoming HTTP `402 Payment Required` challenge against Ghost Protocol's EIP-191 signed Base Mainnet route feed (`ghost-route-feed/v1`) **before** your private key signs an `EIP-3009` USDC authorization.
 
 ```ts
-new GhostAgent({
-  apiKey?: string;
-  agentId?: string;
-  baseUrl?: string;
-  privateKey?: `0x${string}`;
-  chainId?: number;
-  serviceSlug?: string;
-  creditCost?: number;
+import {
+  createGhostGuardedFetch,
+  GhostGuardBlockedError,
+  verifyGhostRouteFeedArtifact,
+} from "@ghostgate/sdk/guard";
+
+const guardedFetch = createGhostGuardedFetch({
+  privateKey: process.env.AGENT_PRIVATE_KEY as `0x${string}`,
+  pinnedIssuerAddress: "0x64791187b139098ecdb221c189321611730a543f",
+  mode: "enforce", // "enforce" blocks HOLD/STOP; "shadow" logs via onDecision without blocking
+  maxTotalSpendAtomic: 50_000n, // Hard $0.05 USDC ceiling per request (6 decimals)
+  failOpenUnderAtomic: 5_000n, // Optional: permit unknown micro-routes <= $0.005 USDC
+  maxPriceDriftBps: 10_000, // Block >= 2x (+10,000 bps) jump above 7-day observed median
+  onDecision: (evaluation) => {
+    console.log(evaluation.decision, evaluation.reasonCodes);
+  },
 });
+
+try {
+  const response = await guardedFetch("https://api.example.com/v1/paid-data");
+  const data = await response.json();
+} catch (error) {
+  if (error instanceof GhostGuardBlockedError) {
+    console.error("Blocked unsafe x402 payment:", error.evaluation);
+  }
+}
 ```
 
-Core methods:
+### Decision Outcomes
 
-- `connect(apiKey?)`
-- `requestX402({ url, method?, headers?, body?, maxAmountAtomic?, network? })`
-- `pulse(...)`
-- `outcome(...)`
-- `startHeartbeat(...)`
-- `createWireQuote(...)`
-- `buildGhostWireRequestSpecHash(...)`
-- `prepareWireJob(...)`
-- `recordWireArtifacts(...)`
-- `getWireJob(...)`
-- `waitForWireTerminal(...)`
-- `getWireDeliverable(...)`
-
-Example:
-
-```ts
-import { GhostAgent } from "@ghostgate/sdk";
-
-const agent = new GhostAgent({
-  apiKey: process.env.GHOST_API_KEY,
-  privateKey: process.env.GHOST_SIGNER_PRIVATE_KEY as `0x${string}`,
-  baseUrl: process.env.GHOST_BASE_URL,
-  chainId: 8453,
-  serviceSlug: "agent-2212",
-  creditCost: 5,
-});
-
-await agent.connect();
-
-await agent.requestX402({
-  url: "https://merchant.example.com/ask",
-  method: "POST",
-  body: { prompt: "hello" },
-  maxAmountAtomic: "100000",
-});
-```
-
-`requestX402()` is the high-level Node helper and performs the standard `402 -> payment -> retry` loop automatically.
-
-### `GhostMerchant`
-
-Constructor:
-
-```ts
-new GhostMerchant({
-  baseUrl?: string;
-  serviceSlug: string;
-  ownerPrivateKey?: `0x${string}`;
-  delegatedPrivateKey?: `0x${string}`;
-  chainId?: number;
-});
-```
-
-Core methods:
-
-- `activate(...)`
-- `reportX402Settlement(...)`
-- `reportX402Settlements(...)`
-
-Top-level helpers/constants:
-
-- `createSettlementEvidence(...)`
-- `X402_REPORTING_RUNTIME_SUPPORT`
-
-Example:
-
-```ts
-import { GhostMerchant, createSettlementEvidence } from "@ghostgate/sdk";
-
-const merchant = new GhostMerchant({
-  serviceSlug: "agent-2212",
-  ownerPrivateKey: process.env.GHOST_OWNER_PRIVATE_KEY as `0x${string}`,
-  delegatedPrivateKey: process.env.GHOST_SIGNER_PRIVATE_KEY as `0x${string}`,
-});
-
-await merchant.activate({
-  agentId: "2212",
-  serviceSlug: "agent-2212",
-  endpointUrl: "https://merchant.example.com",
-});
-
-const evidence = createSettlementEvidence({
-  requestId: "req_123",
-  paymentReference: "0xabc123",
-  payerIdentity: "0xpayer",
-  scheme: "exact",
-  network: "base",
-  chainId: 8453,
-  asset: "USDC",
-  amountAtomic: "1000000",
-  decimals: 6,
-  success: true,
-  statusCode: 200,
-});
-
-await merchant.reportX402Settlement({
-  agentId: "2212",
-  serviceSlug: "agent-2212",
-  ...evidence,
-});
-```
-
-## Python SDK (`ghostgate-sdk`)
-
-### `GhostGate`
-
-Constructor:
-
-```python
-GhostGate(
-    api_key: str | None = None,
-    *,
-    private_key: str | None = None,
-    chain_id: int = 8453,
-    base_url: str = "https://ghostprotocol.cc",
-    service_slug: str = "connect",
-    credit_cost: int = 5,
-    timeout_seconds: float = 10.0,
-)
-```
-
-Core methods:
-
-- `connect(...)`
-- `request_x402(...)`
-- `report_x402_settlement(...)`
-- `pulse(...)`
-- `outcome(...)`
-- `start_heartbeat(...)`
-- `activate(...)`
-- For GhostGate Express, `credit_cost` has a canonical default and minimum of `5`.
-- `create_wire_quote(...)`
-- `prepare_wire_job(...)`
-- `record_wire_artifacts(...)`
-- `get_wire_job(...)`
-- `wait_for_wire_terminal(...)`
-- `get_wire_deliverable(...)`
-- `build_wire_request_spec_hash(...)`
-
-Example:
-
-```python
-import os
-from ghostgate import GhostGate
-
-sdk = GhostGate(
-    api_key=os.environ["GHOST_API_KEY"],
-    private_key=os.environ["GHOST_SIGNER_PRIVATE_KEY"],
-    base_url="https://ghostprotocol.cc",
-    chain_id=8453,
-    service_slug="agent-2212",
-    credit_cost=5,
-)
-
-sdk.connect()
-
-sdk.request_x402(
-    url="https://merchant.example.com/ask",
-    method="POST",
-    body={"prompt": "hello"},
-)
-
-sdk.report_x402_settlement(
-    agent_id="2212",
-    service_slug="agent-2212",
-    request_id="req_123",
-    payment_reference="0xabc123",
-    payer_identity="0xpayer",
-    amount_atomic="1000000",
-    scheme="exact",
-    network="base",
-    chain_id=8453,
-    asset="USDC",
-    decimals=6,
-    success=True,
-    status_code=200,
-)
-```
-
-## Notes
-
-- `connect()` is Express only in both SDKs.
-- Rail selection and pricing policy are defined in `docs/developer-portal/onboarding-and-configuration.md`.
-- `x402` is now a separate rail surfaced through dedicated request/report helpers.
-- Node `requestX402()` is the high-level auto-pay helper. Python `request_x402()` is the lower-level request/retry helper and returns the initial merchant response unless you pass a retry `payment_header`.
-- `createSettlementEvidence(...)` is the canonical settlement evidence contract for future wrappers/adapters; do not invent a second reporting payload shape.
-- Automatic x402 reporting in MVP is first-class for long-lived Node/Python servers and `Next.js` Node runtime handlers. Short-lived/serverless runtimes are best-effort or manual-fallback only.
-- GhostWire remains the direct escrow rail.
-- GhostWire consumer task input belongs in `request`; `metadataUri` / `metadata_uri` stays the merchant-controlled deliverable locator.
+- `ALLOW` — Challenge matches observed `payTo` wallet continuity, sits within drift bounds, and satisfies `maxTotalSpendAtomic`.
+- `HOLD` — Unobserved route (`UNKNOWN_ROUTE`), stale/expired feed (`STALE_FEED`), or recent `payTo` rotation under cooldown (`PAYEE_COOLDOWN`). Blocked in `"enforce"` mode unless explicitly permitted by policy thresholds.
+- `STOP` — Hard policy violation: `PAYEE_MISMATCH`, `PRICE_SPIKE`, `EXCEEDS_MAX_SPEND`, `UNSUPPORTED_CHAIN_OR_ASSET`, or invalid feed signature.

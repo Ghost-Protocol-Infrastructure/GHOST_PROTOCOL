@@ -8,11 +8,6 @@ on:
         required: false
         default: "https://www.ghostprotocol.cc"
         type: string
-      service_slug:
-        description: "Service slug for get_payment_requirements probe"
-        required: false
-        default: "agent-18755"
-        type: string
   schedule:
     - cron: "47 6 * * *"
 
@@ -29,7 +24,6 @@ jobs:
     timeout-minutes: 15
     env:
       BASE_URL_INPUT: ${{ github.event.inputs.base_url }}
-      SERVICE_SLUG_INPUT: ${{ github.event.inputs.service_slug }}
       ALERT_SMTP_SERVER: ${{ secrets.ALERT_SMTP_SERVER }}
       ALERT_SMTP_USERNAME: ${{ secrets.ALERT_SMTP_USERNAME }}
       ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
@@ -52,7 +46,6 @@ jobs:
       - name: Verify read-only MCP endpoint
         env:
           BASE_URL: ${{ env.BASE_URL_INPUT }}
-          MCP_TEST_SERVICE_SLUG: ${{ env.SERVICE_SLUG_INPUT }}
           MCP_VERIFY_TIMEOUT_MS: "20000"
           MCP_VERIFY_RETRY_COUNT: "3"
           MCP_VERIFY_RETRY_DELAY_MS: "1250"

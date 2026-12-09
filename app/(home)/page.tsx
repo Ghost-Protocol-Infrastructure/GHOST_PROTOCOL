@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ChevronRight, Activity, ShieldCheck, Shield, Swords } from 'lucide-react';
+import { ChevronRight, Radar, ShieldCheck, Lock, Terminal } from 'lucide-react';
 import LatencyIndicator from '@/components/LatencyIndicator';
 import GhostLogo from '@/components/GhostLogo';
 
@@ -60,16 +60,18 @@ const HomePage = () => {
       name: "Ghost Protocol",
       applicationCategory: "DeveloperApplication",
       operatingSystem: "Any",
-      url: "https://ghostprotocol.cc",
+      url: "https://www.ghostprotocol.cc",
       offers,
       hasPart: [
-        "https://ghostprotocol.cc/api/trust/feed",
-        "https://ghostprotocol.cc/api/trust/lookup",
-        "https://ghostprotocol.cc/api/mcp/read-only",
-        "https://ghostprotocol.cc/.well-known/mcp.json",
-        "https://ghostprotocol.cc/.well-known/ai-plugin.json",
-        "https://ghostprotocol.cc/openapi.json",
-        "https://ghostprotocol.cc/llms.txt",
+        "https://www.ghostprotocol.cc/radar",
+        "https://www.ghostprotocol.cc/inspector",
+        "https://www.ghostprotocol.cc/api/trust/feed",
+        "https://www.ghostprotocol.cc/api/trust/lookup",
+        "https://www.ghostprotocol.cc/api/mcp/read-only",
+        "https://www.ghostprotocol.cc/.well-known/mcp.json",
+        "https://www.ghostprotocol.cc/.well-known/ai-plugin.json",
+        "https://www.ghostprotocol.cc/openapi.json",
+        "https://www.ghostprotocol.cc/llms.txt",
       ],
     });
   }, [paidPreflightEnabled]);
@@ -147,13 +149,13 @@ const HomePage = () => {
 
           <div className="flex flex-col md:flex-row gap-4">
             <Link
-              href="/rank"
+              href="/radar"
               className="group relative px-8 py-4 bg-neutral-100 text-neutral-950 font-bold text-sm tracking-widest uppercase hover:bg-red-600 hover:text-white transition-colors duration-200 text-center"
             >
               {"//Enter_Terminal"}
             </Link>
             <Link
-              href="/dashboard"
+              href="/inspector"
               className="px-8 py-4 border border-neutral-800 text-neutral-200 font-bold text-sm tracking-widest uppercase hover:border-red-600 hover:text-red-500 transition-colors duration-200 text-center"
             >
               {"//Route_Inspector"}
@@ -181,7 +183,7 @@ const HomePage = () => {
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 min-h-[600px]">
           <div className="col-span-1 lg:col-span-7 p-8 md:p-16 border-r border-neutral-900 flex flex-col justify-center">
             <h2 className="text-3xl font-bold text-neutral-100 mb-8 uppercase flex items-center gap-3">
-              <Swords className="w-6 h-6 text-red-600" />
+              <Terminal className="w-6 h-6 text-red-600" />
               The Manifesto
             </h2>
             <div className="space-y-8 text-neutral-400 text-sm leading-7">
@@ -275,11 +277,11 @@ const HomePage = () => {
 
           <div className="col-span-1 lg:col-span-5 grid grid-rows-3">
             <Link
-              href="/rank"
+              href="/radar"
               className="block border-b border-neutral-900 p-8 md:p-12 hover:bg-neutral-900/30 transition-colors group cursor-pointer"
             >
               <div className="flex justify-between items-start mb-6">
-                <Activity className="w-8 h-8 text-neutral-600 group-hover:text-neutral-100 transition-colors" />
+                <Radar className="w-8 h-8 text-neutral-600 group-hover:text-red-500 transition-colors" />
                 <span className="text-[10px] border border-neutral-800 px-2 py-1 text-neutral-500">
                   LIVE RADAR
                 </span>
@@ -295,11 +297,11 @@ const HomePage = () => {
             </Link>
 
             <Link
-              href="/dashboard"
+              href="/inspector"
               className="block border-b border-neutral-900 p-8 md:p-12 hover:bg-neutral-900/30 transition-colors group cursor-pointer"
             >
               <div className="flex justify-between items-start mb-6">
-                <ShieldCheck className="w-8 h-8 text-neutral-600 group-hover:text-neutral-100 transition-colors" />
+                <ShieldCheck className="w-8 h-8 text-neutral-600 group-hover:text-red-500 transition-colors" />
                 <span className="text-[10px] border border-neutral-800 px-2 py-1 text-neutral-500">
                   PRE-FLIGHT SHIELD
                 </span>
@@ -323,7 +325,7 @@ const HomePage = () => {
               className="block p-8 md:p-12 hover:bg-neutral-900/30 transition-colors group cursor-pointer"
             >
               <div className="flex justify-between items-start mb-6">
-                <Shield className="w-8 h-8 text-neutral-600 group-hover:text-neutral-100 transition-colors" />
+                <Lock className="w-8 h-8 text-neutral-600 group-hover:text-red-500 transition-colors" />
                 <span className="text-[10px] border border-neutral-800 px-2 py-1 text-neutral-500">
                   ESCROW
                 </span>
@@ -366,7 +368,7 @@ const HomePage = () => {
           <div className="grid grid-cols-2 gap-12 text-xs tracking-wider uppercase">
             <div className="flex flex-col gap-3">
               <span className="text-neutral-500 font-bold mb-1">Network</span>
-              <Link href="/rank" className="hover:text-red-500 transition-colors">Base Mainnet</Link>
+              <Link href="/radar" className="hover:text-red-500 transition-colors">Base Mainnet</Link>
               <Link href="/api/trust/feed" className="hover:text-red-500 transition-colors">Signed Feed</Link>
               <Link href="/guides/x402-agent-payment-security" className="hover:text-red-500 transition-colors">x402_Security_Guide</Link>
             </div>

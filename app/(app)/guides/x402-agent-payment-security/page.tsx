@@ -198,13 +198,13 @@ export default function X402SecurityGuidePage() {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/rank"
+                href="/radar"
                 className="border border-red-600 bg-red-600 px-4 py-2.5 text-xs font-bold uppercase tracking-widest text-white transition hover:bg-red-500"
               >
                 {"//LIVE_X402_RADAR"}
               </Link>
               <Link
-                href="/dashboard"
+                href="/inspector"
                 className="border border-neutral-700 px-4 py-2.5 text-xs font-bold uppercase tracking-widest text-neutral-200 transition hover:border-red-600 hover:text-red-400"
               >
                 {"//ROUTE_INSPECTOR"}

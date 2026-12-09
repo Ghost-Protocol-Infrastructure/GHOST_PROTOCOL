@@ -1,20 +1,20 @@
-# Ghost Protocol (ghostprotocol.cc)
+# Ghost Protocol (www.ghostprotocol.cc)
 
 Ghost Protocol is a Base Mainnet x402 Pre-Flight Route Radar and signed trust feed that stops autonomous AI agents from signing unexpected wallet swaps or price spikes before paying USDC.
 
 Primary surfaces:
-- Home: https://ghostprotocol.cc/
-- Live Base x402 Route Radar: https://ghostprotocol.cc/rank
-- Pre-Flight Route Inspector & Integration Hub: https://ghostprotocol.cc/dashboard
-- x402 Agent Payment Security Guide: https://ghostprotocol.cc/guides/x402-agent-payment-security
+- Home: https://www.ghostprotocol.cc/
+- Live Base x402 Route Radar: https://www.ghostprotocol.cc/radar
+- Pre-Flight Route Inspector & Integration Hub: https://www.ghostprotocol.cc/inspector
+- x402 Agent Payment Security Guide: https://www.ghostprotocol.cc/guides/x402-agent-payment-security
 
 Machine-readable API & discovery artifacts:
-- Signed x402 Route Feed (static, zero-DB): https://ghostprotocol.cc/api/trust/feed
-- Stateless x402 Route Lookup (zero-DB): https://ghostprotocol.cc/api/trust/lookup?route=<https-url>
-- MCP Read-Only Endpoint (JSON-RPC): https://ghostprotocol.cc/api/mcp/read-only
-- MCP Manifest: https://ghostprotocol.cc/.well-known/mcp.json
-- OpenAPI Specification: https://ghostprotocol.cc/openapi.json
-- AI Plugin Manifest: https://ghostprotocol.cc/.well-known/ai-plugin.json
+- Signed x402 Route Feed (static, zero-DB): https://www.ghostprotocol.cc/api/trust/feed
+- Stateless x402 Route Lookup (zero-DB): https://www.ghostprotocol.cc/api/trust/lookup?route=<https-url>
+- MCP Read-Only Endpoint (JSON-RPC): https://www.ghostprotocol.cc/api/mcp/read-only
+- MCP Manifest: https://www.ghostprotocol.cc/.well-known/mcp.json
+- OpenAPI Specification: https://www.ghostprotocol.cc/openapi.json
+- AI Plugin Manifest: https://www.ghostprotocol.cc/.well-known/ai-plugin.json
 
 Core endpoints & tools:
 - `GET /api/trust/feed`: Returns the EIP-191 signed static `ghost-route-feed/v1` snapshot of monitored Base Mainnet (chainId 8453) x402 routes, observed payment terms, payee continuity, 7-day pricing baselines, and handshake latency.
@@ -27,10 +27,9 @@ Client protection SDK:
 
 Opt-in escrow & retired surfaces:
 - GhostWire (`ERC-8183` AgenticCommerce at `0xCA0c1834c5Ab5cb3778C36649cCBF76879780623` on Base): direct opt-in on-chain escrow; hosted operator admissions are paused by default (`503`).
-- Legacy ERC-8004 agent directory (`/api/agents*`) and GhostGate Express (`/api/gate/*`, `/api/pricing`, `/api/sync-credits`) are retired (`410 Gone`).
-- Legacy `GhostVault` (`0x1D66Ae12b5fAe1C61EA81fD5F9550C1C0EB8Db55` on Base): historical `depositCredit()` calls purchased non-refundable credits; any allocated `merchantBalances[wallet]` remains directly withdrawable on-chain via `withdraw()`.
+- Legacy `/api/agents*` and `/api/gate/*` endpoints are retired and return `410 Gone`.
 
 Developer docs:
-- https://ghostprotocol.cc/terms
-- https://ghostprotocol.cc/privacy
+- https://www.ghostprotocol.cc/terms
+- https://www.ghostprotocol.cc/privacy
 - https://github.com/Ghost-Protocol-Infrastructure/GHOST_PROTOCOL/tree/main/docs/developer-portal

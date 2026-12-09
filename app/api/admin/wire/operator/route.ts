@@ -1,7 +1,6 @@
 import { NextRequest } from "next/server";
-import { parsePositiveIntBounded } from "@/lib/fulfillment-route";
 import { ghostWireAdminJson, isGhostWireOperatorAuthorized } from "@/lib/ghostwire-admin-route";
-import { ghostWireJson, isRecord, parseGhostWireJsonBody } from "@/lib/ghostwire-route";
+import { ghostWireJson, isRecord, parseGhostWireJsonBody, parsePositiveIntBounded } from "@/lib/ghostwire-route";
 import {
   GHOSTWIRE_OPERATOR_DEFAULT_WEBHOOK_LIMIT,
   GHOSTWIRE_OPERATOR_DEFAULT_WORKFLOW_LIMIT,

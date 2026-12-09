@@ -7,8 +7,8 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: [
           "/",
-          "/rank",
-          "/dashboard",
+          "/radar",
+          "/inspector",
           "/guides/",
           "/llms.txt",
           "/openapi.json",

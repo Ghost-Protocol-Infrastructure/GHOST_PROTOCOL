@@ -3,16 +3,16 @@
   "name_for_human": "Ghost Protocol",
   "name_for_model": "ghost_protocol",
   "description_for_human": "Inspect Base Mainnet x402 observed payment terms, payee wallet continuity, and 7-day price drift before AI agents pay USDC.",
-  "description_for_model": "Use this plugin to inspect Ghost Protocol's EIP-191 signed Base Mainnet x402 route radar feed (GET /api/trust/feed and GET /api/trust/lookup?route=...) before signing x402 USDC payments. Legacy GhostRank (/api/agents) and GhostGate Express (/api/gate/*) are retired (410 Gone); paid POST /api/trust/preflight is gated off (503) in Free Radar mode.",
+  "description_for_model": "Use Ghost Protocol to inspect Base Mainnet x402 route safety via the EIP-191 signed static feed (GET /api/trust/feed, GET /api/trust/lookup?route=...) or read-only MCP tool check_x402_route before signing x402 USDC payments, and to query GhostWire (ERC-8183) escrow quotes and job status. Paid POST /api/trust/preflight is gated off (503) in Free Radar mode; legacy /api/agents* and /api/gate/* endpoints return 410 Gone.",
   "auth": {
     "type": "none"
   },
   "api": {
     "type": "openapi",
-    "url": "https://ghostprotocol.cc/openapi.json",
+    "url": "https://www.ghostprotocol.cc/openapi.json",
     "is_user_authenticated": false
   },
-  "logo_url": "https://ghostprotocol.cc/icon.svg",
+  "logo_url": "https://www.ghostprotocol.cc/icon.svg",
   "contact_email": "help@ghostprotocol.cc",
-  "legal_info_url": "https://ghostprotocol.cc/terms"
+  "legal_info_url": "https://www.ghostprotocol.cc/terms"
 }
