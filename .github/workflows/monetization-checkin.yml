@@ -1,0 +1,34 @@
+name: Weekly Monetization Check-In
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Every Friday at 14:00 UTC (9:00 AM EST / 10:00 AM EDT)
+    - cron: "0 14 * * 5"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: weekly-monetization-checkin
+  cancel-in-progress: false
+
+jobs:
+  checkin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Run monetization readiness check-in and post scorecard
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECKIN_NOTIFY_USER: "ghostprotoinfra"
+        run: node scripts/monetization-checkin.mjs
