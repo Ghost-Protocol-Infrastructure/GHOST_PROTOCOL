@@ -31,7 +31,7 @@ const OBSERVATION_RETENTION_DAYS = 30;
 const PRUNE_BATCH_SIZE = 500;
 const MIN_SAMPLES_FOR_MEDIAN_7D = 3;
 const PAYEE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-const FEED_VALIDITY_SECONDS = 3 * 60 * 60; // 3 hours
+const FEED_VALIDITY_SECONDS = 36 * 60 * 60; // 36 hours (tolerates GitHub Actions public cron jitter)
 const LEASE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const PROBE_CONCURRENCY = 6;
 
