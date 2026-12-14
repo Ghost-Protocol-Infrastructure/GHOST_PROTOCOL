@@ -77,6 +77,9 @@ export type GhostRouteFeedEntry = {
   lastLatencyMs: number | null;
   lastAttemptAt: string | null;
   lastValidObservationAt: string | null;
+  uptime7dPct?: number | null;
+  totalAttempts7d?: number;
+  payToFirstSeenAt?: string | null;
 };
 
 export type GhostRouteFeedPayload = {
@@ -145,5 +148,49 @@ export type GhostPreflightVerdictPayload = {
     observedPayTo: string | null;
     observedLatestPriceAtomic: string | null;
     observedMedian7dPriceAtomic: string | null;
+  };
+};
+
+export type LiveX402ProbeAnomalyFlag =
+  | "PAYEE_MISMATCH_VS_BASELINE"
+  | "LIVE_PRICE_SPIKE_VS_7D_MEDIAN"
+  | "ROUTE_IN_PAYEE_COOLDOWN"
+  | "UNINDEXED_ROUTE";
+
+export type LiveX402ProbeReport = {
+  ok: boolean;
+  probeLabel: "Live Unauthenticated HTTP 402 Handshake";
+  probedAt: string;
+  requestedUrl: string;
+  canonicalUrl: string | null;
+  methodAttempted: "GET" | "POST";
+  retriedWithPost: boolean;
+  httpStatus: number | null;
+  latencyMs: number;
+  errorCode: string | null;
+  liveOffer: {
+    x402Version: X402ProtocolVersion;
+    scheme: "exact";
+    chainId: number;
+    networkLabel: string;
+    asset: "USDC";
+    assetAddress: string;
+    payTo: string;
+    priceAtomic: string;
+    maxTimeoutSeconds: number | null;
+    challengeDigest: string;
+    description: string | null;
+  } | null;
+  baseline: {
+    feedSequence: number;
+    feedIssuedAt: string;
+    feedIsExpired: boolean;
+    indexed: boolean;
+    route: GhostRouteFeedEntry | null;
+  };
+  comparison: {
+    payToMatchesBaseline: boolean | null;
+    livePriceDriftVsMedianBps: number | null;
+    anomalyFlags: LiveX402ProbeAnomalyFlag[];
   };
 };

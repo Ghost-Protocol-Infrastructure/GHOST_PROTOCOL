@@ -11,15 +11,20 @@ Primary surfaces:
 Machine-readable API & discovery artifacts:
 - Signed x402 Route Feed (static, zero-DB): https://www.ghostprotocol.cc/api/trust/feed
 - Stateless x402 Route Lookup (zero-DB): https://www.ghostprotocol.cc/api/trust/lookup?route=<https-url>
-- MCP Read-Only Endpoint (JSON-RPC): https://www.ghostprotocol.cc/api/mcp/read-only
+- Live On-Demand HTTP 402 Handshake Prober (zero-DB, SSRF-safe): https://www.ghostprotocol.cc/api/trust/probe?url=<https-url>
+- Dynamic Seller SVG Status Badge (zero-DB): https://www.ghostprotocol.cc/api/trust/badge?route=<https-url>
+- MCP Read-Only Endpoint (JSON-RPC v0.5.0): https://www.ghostprotocol.cc/api/mcp/read-only
 - MCP Manifest: https://www.ghostprotocol.cc/.well-known/mcp.json
+- MCP Server Card: https://www.ghostprotocol.cc/.well-known/mcp/server-card.json
 - OpenAPI Specification: https://www.ghostprotocol.cc/openapi.json
 - AI Plugin Manifest: https://www.ghostprotocol.cc/.well-known/ai-plugin.json
 
 Core endpoints & tools:
-- `GET /api/trust/feed`: Returns the EIP-191 signed static `ghost-route-feed/v1` snapshot of monitored Base Mainnet (chainId 8453) x402 routes, observed payment terms, payee continuity, 7-day pricing baselines, and handshake latency.
-- `GET /api/trust/lookup?route=<url-or-query>`: Exact URL, host, or `payTo` wallet lookup against the static signed route feed.
-- MCP tool `check_x402_route`: Zero-DB JSON-RPC tool at `POST /api/mcp/read-only` for inspecting observed x402 payment terms before signing USDC authorizations.
+- `GET /api/trust/feed`: Returns the EIP-191 signed static `ghost-route-feed/v1` snapshot of up to 200 monitored Base Mainnet (chainId 8453) GET/POST x402 routes, Observed Payment Terms, payee continuity, wallet tenure, 7-day pricing baselines, 7-day uptime, and handshake latency.
+- `GET /api/trust/lookup?route=<url-or-query>`: Exact URL, host, title, or `payTo` wallet lookup against the static signed route feed.
+- `GET /api/trust/probe?url=<https-url>&method=<optional GET|POST>`: Executes a Live Unauthenticated HTTP 402 Handshake directly against a public HTTPS endpoint and compares live `payTo` and `priceAtomic` against the signed static baseline (rate-limited to 20 probes/60s/IP).
+- `GET /api/trust/badge?route=<https-url>`: Renders a dynamic brutalist SVG status badge from the signed static feed for API READMEs and docs.
+- MCP tools `check_x402_route` and `probe_x402_route`: Zero-DB JSON-RPC tools at `POST /api/mcp/read-only` (v0.5.0) for inspecting cached baselines and live HTTP 402 handshakes before signing USDC authorizations.
 - `POST /api/trust/preflight`: Optional challenge-bound signed verdict endpoint (`ghost-preflight-verdict/v1`). Gated OFF (`503`) in Free Radar mode on non-commercial hosting; when enabled on commercial hosting, returns an x402 `$0.01 USDC` (`10000` atomic) challenge on Base Mainnet.
 
 Client protection SDK:

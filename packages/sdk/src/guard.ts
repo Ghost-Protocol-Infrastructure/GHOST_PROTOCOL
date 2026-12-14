@@ -171,6 +171,16 @@ const canonicalizeHttpsUrl = (rawUrl: string): string | null => {
   }
 };
 
+const decodeBase64Flexible = (raw: string): string | null => {
+  const compact = raw.replace(/\s+/g, "");
+  if (!compact || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(compact)) return null;
+  const standard = compact.replace(/-/g, "+").replace(/_/g, "/");
+  const remainder = standard.length % 4;
+  if (remainder === 1) return null;
+  const padded = remainder === 0 ? standard : `${standard}${"=".repeat(4 - remainder)}`;
+  return Buffer.from(padded, "base64").toString("utf8");
+};
+
 const extractOfferFrom402Response = async (
   canonicalResource: string,
   method: string,
@@ -182,7 +192,8 @@ const extractOfferFrom402Response = async (
 
   if (v2Header) {
     try {
-      const jsonStr = Buffer.from(v2Header.trim(), "base64").toString("utf8");
+      const jsonStr = decodeBase64Flexible(v2Header);
+      if (jsonStr === null) return null;
       const parsed = JSON.parse(jsonStr) as { accepts?: unknown[] };
       if (Array.isArray(parsed?.accepts)) rawAccepts = parsed.accepts;
     } catch {

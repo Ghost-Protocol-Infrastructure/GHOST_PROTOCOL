@@ -14,13 +14,19 @@ import {
   formatDriftBps,
   formatRelativeIsoAge,
   formatRouteHostPath,
+  formatUptimePct,
   formatUsdcAtomic,
+  formatWalletTenure,
   getHealthBadgeClassName,
   getPayToBadgeClassName,
   truncateHexAddress,
 } from "@/lib/x402-format";
 
 type RouteStatusFilter = "ALL" | RouteHealthStatus;
+type RouteMethodFilter = "ALL" | "GET" | "POST";
+
+const NOMINATE_ROUTE_ISSUE_URL =
+  "https://github.com/Ghost-Protocol-Infrastructure/GHOST_PROTOCOL/issues/new?template=nominate-x402-route.yml";
 
 type TrustFeedApiResponse = {
   ok: boolean;
@@ -38,6 +44,8 @@ const ROUTE_STATUS_FILTERS: RouteStatusFilter[] = [
   "UNREACHABLE",
   "INVALID_CHALLENGE",
 ];
+
+const ROUTE_METHOD_FILTERS: RouteMethodFilter[] = ["ALL", "GET", "POST"];
 
 const HEALTH_SORT_ORDER: Record<RouteHealthStatus, number> = {
   OBSERVED_OK: 0,
@@ -83,6 +91,7 @@ export default function RadarPage() {
   const [feedError, setFeedError] = useState<string | null>(null);
   const [routeSearch, setRouteSearch] = useState<string>("");
   const [routeStatusFilter, setRouteStatusFilter] = useState<RouteStatusFilter>("ALL");
+  const [routeMethodFilter, setRouteMethodFilter] = useState<RouteMethodFilter>("ALL");
   const [copiedValue, setCopiedValue] = useState<string | null>(null);
 
   useEffect(() => {
@@ -121,6 +130,9 @@ export default function RadarPage() {
         if (routeStatusFilter !== "ALL" && entry.healthStatus !== routeStatusFilter) {
           return false;
         }
+        if (routeMethodFilter !== "ALL" && entry.method.toUpperCase() !== routeMethodFilter) {
+          return false;
+        }
         if (!needle) return true;
         return (
           entry.canonicalUrl.toLowerCase().includes(needle) ||
@@ -133,7 +145,7 @@ export default function RadarPage() {
         if (orderDelta !== 0) return orderDelta;
         return a.canonicalUrl.localeCompare(b.canonicalUrl);
       });
-  }, [feedData, routeSearch, routeStatusFilter]);
+  }, [feedData, routeSearch, routeStatusFilter, routeMethodFilter]);
 
   const radarMachineReadableSchemaJson = useMemo(() => {
     const paidPreflightEnabled = process.env.NEXT_PUBLIC_GHOST_PAID_PREFLIGHT_ENABLED === "true";
@@ -172,6 +184,8 @@ export default function RadarPage() {
         "https://www.ghostprotocol.cc/inspector",
         "https://www.ghostprotocol.cc/api/trust/feed",
         "https://www.ghostprotocol.cc/api/trust/lookup",
+        "https://www.ghostprotocol.cc/api/trust/probe",
+        "https://www.ghostprotocol.cc/api/trust/badge",
         "https://www.ghostprotocol.cc/api/mcp/read-only",
         "https://www.ghostprotocol.cc/.well-known/mcp.json",
         "https://www.ghostprotocol.cc/.well-known/ai-plugin.json",
@@ -242,7 +256,15 @@ export default function RadarPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 text-[10px] uppercase tracking-[0.16em]">
+            <div className="flex flex-wrap items-center gap-3 text-[10px] uppercase tracking-[0.16em]">
+              <a
+                href={NOMINATE_ROUTE_ISSUE_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="border border-red-900/70 bg-red-950/20 px-3 py-2 font-bold text-red-300 transition hover:border-red-600 hover:bg-red-600 hover:text-white"
+              >
+                {"//NOMINATE_X402_ROUTE"}
+              </a>
               <Link
                 href="/inspector"
                 className="border border-neutral-800 px-3 py-2 text-neutral-300 transition hover:border-red-600 hover:text-red-500"
@@ -330,6 +352,25 @@ export default function RadarPage() {
                 />
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center border border-neutral-800 bg-neutral-950">
+                  {ROUTE_METHOD_FILTERS.map((methodOption) => {
+                    const active = routeMethodFilter === methodOption;
+                    return (
+                      <button
+                        key={methodOption}
+                        type="button"
+                        onClick={() => setRouteMethodFilter(methodOption)}
+                        className={`px-2.5 py-2.5 text-[10px] font-bold uppercase tracking-[0.15em] transition ${
+                          active
+                            ? "bg-neutral-100 text-neutral-950"
+                            : "text-neutral-500 hover:text-neutral-200"
+                        }`}
+                      >
+                        {methodOption}
+                      </button>
+                    );
+                  })}
+                </div>
                 {ROUTE_STATUS_FILTERS.map((status) => {
                   const active = routeStatusFilter === status;
                   return (
@@ -438,9 +479,13 @@ export default function RadarPage() {
                               ) : null}
                             </div>
                             <div className="border border-neutral-800 p-2">
-                              <div className="text-neutral-600 uppercase font-bold">PayTo / Last Probe</div>
+                              <div className="text-neutral-600 uppercase font-bold">PayTo / Handshake Health</div>
                               <div className="mt-1 text-neutral-300">
                                 {truncateHexAddress(entry.currentPayTo)}
+                              </div>
+                              <div className="mt-0.5 text-neutral-500">
+                                {formatWalletTenure(entry.payToFirstSeenAt)} · 7d uptime{" "}
+                                {formatUptimePct(entry.uptime7dPct)}
                               </div>
                               <div className="mt-0.5 text-neutral-600">
                                 {formatRelativeIsoAge(entry.lastValidObservationAt ?? entry.lastAttemptAt)}
@@ -529,6 +574,9 @@ export default function RadarPage() {
                                     </button>
                                   ) : null}
                                 </div>
+                                <div className="text-[10px] text-neutral-500">
+                                  {formatWalletTenure(entry.payToFirstSeenAt)}
+                                </div>
                                 {entry.previousPayTo ? (
                                   <div
                                     className="text-[9px] text-amber-400/90"
@@ -583,6 +631,12 @@ export default function RadarPage() {
                                   {entry.lastValidObservationAt
                                     ? `valid 402 ${formatRelativeIsoAge(entry.lastValidObservationAt)}`
                                     : `probed ${formatRelativeIsoAge(entry.lastAttemptAt)}`}
+                                </div>
+                                <div className="text-[10px] text-neutral-500">
+                                  7d uptime: <span className="text-neutral-300 font-bold">{formatUptimePct(entry.uptime7dPct)}</span>
+                                  {typeof entry.totalAttempts7d === "number" && entry.totalAttempts7d > 0
+                                    ? ` (${entry.totalAttempts7d} probes)`
+                                    : ""}
                                 </div>
                               </div>
 

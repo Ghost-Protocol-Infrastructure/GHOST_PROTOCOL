@@ -1,13 +1,33 @@
 import assert from "node:assert/strict";
 import { privateKeyToAccount } from "viem/accounts";
 import { safeBase64Encode } from "x402/shared";
-import { isPublicRoutableIp, ssrfSafeProbeHttps } from "../lib/ssrf-safe-fetch";
+import {
+  isPublicRoutableIp,
+  MAX_HEADER_VALUE_CHARS,
+  ssrfSafeProbeHttps,
+} from "../lib/ssrf-safe-fetch";
 import {
   canonicalizeX402ResourceUrl,
   parseX402ChallengeFromResponse,
 } from "../lib/x402-challenge-parser";
+import { escapeXml, renderGhostRadarBadgeSvg } from "../lib/x402-badge-svg";
+import {
+  computeRecommendedSpendCapAtomic,
+  formatUptimePct,
+  formatWalletTenure,
+} from "../lib/x402-format";
 import { signCanonicalPayload, verifyCanonicalPayloadSignature } from "../lib/x402-feed-signing";
+import {
+  checkLiveProbeRateLimit,
+  executeLiveX402Probe,
+  getLiveProbeRateLimitCacheSize,
+  LIVE_PROBE_RATE_LIMIT_MAX,
+  LIVE_PROBE_RATE_LIMIT_MAX_KEYS,
+  LIVE_PROBE_RATE_LIMIT_WINDOW_MS,
+  resetLiveProbeRateLimitCache,
+} from "../lib/x402-live-probe";
 import { lookupRoutesInStaticFeed } from "../lib/x402-route-feed-artifact";
+import { resolvePayToFirstSeenDate } from "../lib/x402-route-sampler";
 import {
   BASE_MAINNET_CHAIN_ID,
   BASE_USDC_ADDRESS,
@@ -408,6 +428,412 @@ async function runTests() {
   }
 
   console.log("ALL PHASE 1-3 SECURITY, QUOTA, AND CRASH-RECOVERY TESTS PASSED!");
+
+  console.log("6) Testing >4 KB (8 KB) Base64/Base64URL x402 v2 headers, resource.description fallback & POST probes...");
+  assert.equal(MAX_HEADER_VALUE_CHARS, 32 * 1024);
+
+  // Build an >8 KB x402 v2 envelope (simulating CoinGecko Pro / Apify Bazaar schema payloads)
+  const largeBazaarSchema = "x".repeat(7_200);
+  const largeV2EnvelopeJson = JSON.stringify({
+    x402Version: 2,
+    resource: {
+      url: "https://api.example-merchant.com/v1/apify-actor",
+      description: "Apify Actor Top-Level Resource Description",
+    },
+    extensions: {
+      bazaar: {
+        schemaPadding: largeBazaarSchema,
+      },
+    },
+    accepts: [
+      {
+        scheme: "exact",
+        network: "eip155:8453",
+        amount: "50000",
+        asset: BASE_USDC_ADDRESS,
+        payTo: TEST_MERCHANT_ADDR,
+      },
+    ],
+  });
+  const largeV2Base64 = Buffer.from(largeV2EnvelopeJson, "utf8").toString("base64");
+  assert.ok(largeV2Base64.length > 8_192, `Expected >8 KB Base64 header, got ${largeV2Base64.length}`);
+
+  const parsedLargeV2 = parseX402ChallengeFromResponse({
+    canonicalUrl: "https://api.example-merchant.com/v1/apify-actor",
+    method: "POST",
+    statusCode: 402,
+    headers: { "payment-required": largeV2Base64 },
+    bodyText: "",
+  });
+  assert.equal(parsedLargeV2.ok, true);
+  if (parsedLargeV2.ok) {
+    assert.equal(parsedLargeV2.primaryOffer.x402Version, 2);
+    assert.equal(parsedLargeV2.primaryOffer.method, "POST");
+    assert.equal(parsedLargeV2.primaryOffer.priceAtomic, "50000");
+    assert.equal(parsedLargeV2.primaryOffer.payTo, TEST_MERCHANT_ADDR);
+    assert.equal(
+      parsedLargeV2.primaryOffer.description,
+      "Apify Actor Top-Level Resource Description",
+    );
+  }
+
+  // Base64URL encoding (uses '-' and '_' with padding stripped)
+  const base64UrlEnvelope = Buffer.from(
+    JSON.stringify({
+      x402Version: 2,
+      resource: {
+        url: "https://api.example-merchant.com/v1/b64url",
+        description: "Base64URL ?~>_/+- payload",
+      },
+      accepts: [
+        {
+          scheme: "exact",
+          network: "eip155:8453",
+          amount: "15000",
+          asset: BASE_USDC_ADDRESS,
+          payTo: TEST_MERCHANT_ADDR,
+        },
+      ],
+    }),
+    "utf8",
+  )
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+
+  const parsedBase64Url = parseX402ChallengeFromResponse({
+    canonicalUrl: "https://api.example-merchant.com/v1/b64url",
+    method: "GET",
+    statusCode: 402,
+    headers: { "payment-required": base64UrlEnvelope },
+    bodyText: "",
+  });
+  assert.equal(parsedBase64Url.ok, true);
+  if (parsedBase64Url.ok) {
+    assert.equal(parsedBase64Url.primaryOffer.priceAtomic, "15000");
+    assert.equal(parsedBase64Url.primaryOffer.description, "Base64URL ?~>_/+- payload");
+  }
+
+  // SSRF guards remain active for POST probes
+  const postPrivateBlocked = await ssrfSafeProbeHttps({
+    url: "https://127.0.0.1/x402-post",
+    method: "POST",
+  });
+  assert.equal(postPrivateBlocked.ok, false);
+  if (!postPrivateBlocked.ok) {
+    assert.equal(postPrivateBlocked.errorCode, "SSRF_PRIVATE_IP_BLOCKED");
+  }
+
+  console.log("7) Testing executeLiveX402Probe (GET->POST retry, baseline comparison, anomalies & rate limit)...");
+  const liveFeedFixture = await buildSignedFixtureFeed(12);
+  const liveByUrl = new Map([
+    [liveFeedFixture.payload.routes[0].canonicalUrl.toLowerCase(), [liveFeedFixture.payload.routes[0]]],
+  ]);
+  const mockFeedLoader = async () => ({
+    artifact: liveFeedFixture,
+    byUrl: liveByUrl,
+    source: "bundled_static" as const,
+    isExpired: false,
+    ageSeconds: 45,
+  });
+
+  // 7a. GET -> 405 automatically retries POST -> 402 and matches baseline cleanly
+  const attemptedMethods: string[] = [];
+  const postRetryReport = await executeLiveX402Probe({
+    url: "https://api.example-merchant.com/v1/alpha?secret=stripme#frag",
+    feedLoader: mockFeedLoader,
+    probeFn: async (req) => {
+      attemptedMethods.push(req.method ?? "GET");
+      if ((req.method ?? "GET") === "GET") {
+        return {
+          ok: true,
+          statusCode: 405,
+          latencyMs: 32,
+          headers: {},
+          bodyText: "Method Not Allowed",
+          pinnedIp: "93.184.216.34",
+        };
+      }
+      return {
+        ok: true,
+        statusCode: 402,
+        latencyMs: 54,
+        headers: {
+          "payment-required": Buffer.from(
+            JSON.stringify({
+              x402Version: 2,
+              accepts: [
+                {
+                  scheme: "exact",
+                  network: "eip155:8453",
+                  amount: "20000",
+                  asset: BASE_USDC_ADDRESS,
+                  payTo: TEST_MERCHANT_ADDR,
+                },
+              ],
+            }),
+          ).toString("base64"),
+        },
+        bodyText: "",
+        pinnedIp: "93.184.216.34",
+      };
+    },
+  });
+  assert.deepEqual(attemptedMethods, ["GET", "POST"]);
+  assert.equal(postRetryReport.ok, true);
+  assert.equal(postRetryReport.probeLabel, "Live Unauthenticated HTTP 402 Handshake");
+  assert.equal(postRetryReport.canonicalUrl, "https://api.example-merchant.com/v1/alpha");
+  assert.equal(postRetryReport.methodAttempted, "POST");
+  assert.equal(postRetryReport.retriedWithPost, true);
+  assert.equal(postRetryReport.comparison.payToMatchesBaseline, true);
+  assert.equal(postRetryReport.comparison.livePriceDriftVsMedianBps, 0);
+  assert.deepEqual(postRetryReport.comparison.anomalyFlags, []);
+
+  // 7b. Payee mismatch + >5x live price spike vs 7d median + cooldown flag
+  const cooldownFeed = await buildSignedFixtureFeed(13);
+  cooldownFeed.payload.routes[0].payToStatus = "ROTATED";
+  cooldownFeed.payload.routes[0].payToCooldownUntil = new Date(Date.now() + 3600_000).toISOString();
+  const cooldownByUrl = new Map([
+    [cooldownFeed.payload.routes[0].canonicalUrl.toLowerCase(), [cooldownFeed.payload.routes[0]]],
+  ]);
+
+  const anomalyReport = await executeLiveX402Probe({
+    url: "https://api.example-merchant.com/v1/alpha",
+    method: "GET",
+    feedLoader: async () => ({
+      artifact: cooldownFeed,
+      byUrl: cooldownByUrl,
+      source: "bundled_static" as const,
+      isExpired: false,
+      ageSeconds: 10,
+    }),
+    probeFn: async () => ({
+      ok: true,
+      statusCode: 402,
+      latencyMs: 65,
+      headers: {},
+      bodyText: JSON.stringify({
+        x402Version: 1,
+        accepts: [
+          {
+            scheme: "exact",
+            network: "base",
+            maxAmountRequired: "200000", // 10x the 20000 7d median!
+            asset: BASE_USDC_ADDRESS,
+            payTo: TEST_ROTATED_ADDR, // mismatches TEST_MERCHANT_ADDR!
+          },
+        ],
+      }),
+      pinnedIp: "93.184.216.34",
+    }),
+  });
+  assert.equal(anomalyReport.ok, true);
+  assert.equal(anomalyReport.comparison.payToMatchesBaseline, false);
+  assert.equal(anomalyReport.comparison.livePriceDriftVsMedianBps, 90_000);
+  assert.ok(anomalyReport.comparison.anomalyFlags.includes("PAYEE_MISMATCH_VS_BASELINE"));
+  assert.ok(anomalyReport.comparison.anomalyFlags.includes("LIVE_PRICE_SPIKE_VS_7D_MEDIAN"));
+  assert.ok(anomalyReport.comparison.anomalyFlags.includes("ROUTE_IN_PAYEE_COOLDOWN"));
+
+  // 7c. Unindexed route surfaces UNINDEXED_ROUTE
+  const unindexedReport = await executeLiveX402Probe({
+    url: "https://brand-new-merchant.example/v1/pay",
+    method: "GET",
+    feedLoader: mockFeedLoader,
+    probeFn: async () => ({
+      ok: true,
+      statusCode: 402,
+      latencyMs: 42,
+      headers: {},
+      bodyText: JSON.stringify({
+        x402Version: 1,
+        accepts: [
+          {
+            scheme: "exact",
+            network: "base",
+            maxAmountRequired: "5000",
+            asset: BASE_USDC_ADDRESS,
+            payTo: TEST_MERCHANT_ADDR,
+          },
+        ],
+      }),
+      pinnedIp: "93.184.216.34",
+    }),
+  });
+  assert.equal(unindexedReport.ok, true);
+  assert.equal(unindexedReport.baseline.indexed, false);
+  assert.equal(unindexedReport.comparison.payToMatchesBaseline, null);
+  assert.deepEqual(unindexedReport.comparison.anomalyFlags, ["UNINDEXED_ROUTE"]);
+
+  // 7d. Sliding-window rate limiter (20/60s/IP + bounded 1,024-key Map eviction)
+  resetLiveProbeRateLimitCache();
+  const baseTs = 1_700_000_000_000;
+  for (let i = 0; i < LIVE_PROBE_RATE_LIMIT_MAX; i += 1) {
+    const res = checkLiveProbeRateLimit("203.0.113.42", baseTs + i * 100);
+    assert.equal(res.allowed, true);
+  }
+  const blocked21 = checkLiveProbeRateLimit("203.0.113.42", baseTs + 5_000);
+  assert.equal(blocked21.allowed, false);
+  assert.equal(blocked21.remaining, 0);
+  assert.ok(blocked21.retryAfterSeconds > 0);
+
+  // Recovers after 60s sliding window passes
+  const afterWindow = checkLiveProbeRateLimit(
+    "203.0.113.42",
+    baseTs + LIVE_PROBE_RATE_LIMIT_WINDOW_MS + 1_000,
+  );
+  assert.equal(afterWindow.allowed, true);
+
+  // Cardinality cap: inserting > 1,024 distinct IPs never exceeds 1,024 keys
+  resetLiveProbeRateLimitCache();
+  for (let i = 0; i < LIVE_PROBE_RATE_LIMIT_MAX_KEYS + 50; i += 1) {
+    checkLiveProbeRateLimit(`ip-bucket-${i}`, baseTs + i);
+  }
+  assert.equal(getLiveProbeRateLimitCacheSize(), LIVE_PROBE_RATE_LIMIT_MAX_KEYS);
+  resetLiveProbeRateLimitCache();
+
+  console.log("8) Testing XML-escaped SVG badge output & formatting helpers...");
+  assert.equal(escapeXml(`<script>alert("x&y")</script>'`), "&lt;script&gt;alert(&quot;x&amp;y&quot;)&lt;/script&gt;&#39;");
+
+  const stableSvg = renderGhostRadarBadgeSvg({
+    entry: liveFeedFixture.payload.routes[0],
+  });
+  assert.ok(stableSvg.startsWith("<svg "));
+  assert.ok(stableSvg.includes("GHOST RADAR"));
+  assert.ok(stableSvg.includes("$0.02 USDC · STABLE"));
+
+  const rotatedSvg = renderGhostRadarBadgeSvg({
+    entry: { ...liveFeedFixture.payload.routes[0], healthStatus: "PAYEE_ROTATED", payToStatus: "ROTATED" },
+  });
+  assert.ok(rotatedSvg.includes("PAYEE ROTATED"));
+
+  const spikeSvg = renderGhostRadarBadgeSvg({
+    entry: { ...liveFeedFixture.payload.routes[0], healthStatus: "PRICE_SPIKE" },
+  });
+  assert.ok(spikeSvg.includes("PRICE SPIKE"));
+
+  const unobservedEscapedSvg = renderGhostRadarBadgeSvg({
+    entry: null,
+    label: `GHOST<script>&"'>`,
+  });
+  assert.ok(unobservedEscapedSvg.includes("UNOBSERVED"));
+  assert.equal(unobservedEscapedSvg.includes("<script>"), false);
+  assert.ok(unobservedEscapedSvg.includes("GHOST&lt;script&gt;&amp;&quot;&#39;&gt;"));
+
+  // Formatting & auto-calibrated spend cap helpers
+  assert.equal(formatUptimePct(98.44), "98.4%");
+  assert.equal(formatUptimePct(100), "100%");
+  assert.equal(formatUptimePct(null), "---");
+  assert.equal(
+    formatWalletTenure(new Date(baseTs - 5 * 86_400_000).toISOString(), baseTs),
+    "5d tenure",
+  );
+  assert.equal(formatWalletTenure(null, baseTs), "---");
+
+  const cap50k = computeRecommendedSpendCapAtomic("50000");
+  assert.equal(cap50k.capAtomic, 75_000n);
+  assert.equal(cap50k.literal, "75_000n");
+  assert.equal(cap50k.isAutoCalibrated, true);
+
+  const capMicroFloor = computeRecommendedSpendCapAtomic("2000");
+  assert.equal(capMicroFloor.capAtomic, 10_000n);
+  assert.equal(capMicroFloor.literal, "10_000n");
+  assert.equal(capMicroFloor.isAutoCalibrated, true);
+
+  const capFallback = computeRecommendedSpendCapAtomic(null);
+  assert.equal(capFallback.capAtomic, 50_000n);
+  assert.equal(capFallback.literal, "50_000n");
+  assert.equal(capFallback.isAutoCalibrated, false);
+
+  // Wallet tenure resolution beyond 7-day X402RouteObservation pruning horizon
+  const retentionFloor = new Date(baseTs - 7 * 86_400_000);
+  const created30dAgo = new Date(baseTs - 30 * 86_400_000);
+  const oldestUnprunedObs = new Date(baseTs - 6.9 * 86_400_000);
+
+  // Case A: Stable wallet for 30 days -> preserves 30d createdAt instead of capping at 7d pruning horizon
+  assert.equal(
+    resolvePayToFirstSeenDate({
+      currentPayTo: TEST_MERCHANT_ADDR,
+      payToRotatedAt: null,
+      createdAt: created30dAgo,
+      earliestUnprunedObsAt: oldestUnprunedObs,
+      retentionFloor,
+    })?.toISOString(),
+    created30dAgo.toISOString(),
+  );
+
+  // Case B: Rotated wallet 18 days ago -> preserves 18d payToRotatedAt instead of capping at 7d pruning horizon
+  const rotated18dAgo = new Date(baseTs - 18 * 86_400_000);
+  assert.equal(
+    resolvePayToFirstSeenDate({
+      currentPayTo: TEST_ROTATED_ADDR,
+      payToRotatedAt: rotated18dAgo,
+      createdAt: created30dAgo,
+      earliestUnprunedObsAt: oldestUnprunedObs,
+      retentionFloor,
+    })?.toISOString(),
+    rotated18dAgo.toISOString(),
+  );
+
+  // Case C: Route seeded 30 days ago but only came online 2 days ago -> reports 2d first observation
+  const cameOnline2dAgo = new Date(baseTs - 2 * 86_400_000);
+  assert.equal(
+    resolvePayToFirstSeenDate({
+      currentPayTo: TEST_MERCHANT_ADDR,
+      payToRotatedAt: null,
+      createdAt: created30dAgo,
+      earliestUnprunedObsAt: cameOnline2dAgo,
+      retentionFloor,
+    })?.toISOString(),
+    cameOnline2dAgo.toISOString(),
+  );
+
+  // Base64URL payment-required decoding parity in @ghostgate/sdk/guard
+  const sdkB64UrlHeader = Buffer.from(
+    JSON.stringify({
+      x402Version: 2,
+      accepts: [
+        {
+          scheme: "exact",
+          network: "eip155:8453",
+          amount: "20000",
+          asset: BASE_USDC_ADDRESS,
+          payTo: TEST_ROTATED_ADDR, // mismatch vs TEST_MERCHANT_ADDR -> proves SDK parsed Base64URL header & caught PAYEE_MISMATCH
+        },
+      ],
+    }),
+    "utf8",
+  )
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+
+  const b64UrlGuardedFetch = createGhostGuardedFetch({
+    fetchImpl: async () =>
+      new Response("", {
+        status: 402,
+        headers: { "payment-required": sdkB64UrlHeader },
+      }),
+    staticFeedOverride: liveFeedFixture,
+    pinnedIssuerAddress: TEST_ISSUER_ADDR,
+    mode: "enforce",
+    maxTotalSpendAtomic: 100_000n,
+    get signer(): never {
+      throw new Error("Signer must NOT be accessed when Base64URL guard blocks!");
+    },
+  });
+
+  await assert.rejects(
+    () => b64UrlGuardedFetch("https://api.example-merchant.com/v1/alpha"),
+    (err: unknown) => {
+      assert.ok(err instanceof GhostGuardBlockedError);
+      assert.ok(err.evaluation.reasonCodes.includes("PAYEE_MISMATCH"));
+      return true;
+    },
+  );
+
+  console.log("ALL 5 UPGRADE VERIFICATION TESTS PASSED!");
 }
 
 runTests().catch((err) => {

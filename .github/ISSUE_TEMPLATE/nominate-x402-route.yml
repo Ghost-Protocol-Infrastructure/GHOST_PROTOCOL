@@ -1,0 +1,61 @@
+name: Nominate Base x402 Route
+description: Submit a Base Mainnet (chainId 8453) USDC x402 endpoint for Ghost Protocol Route Radar monitoring.
+title: "[Route Nomination]: "
+labels:
+  - route-nomination
+  - x402-radar
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit a public HTTPS Base Mainnet (`eip155:8453` / `base`) x402 endpoint (`exact` scheme, Base USDC `0x833589fcd6edb6e08f4c7c32d4f71b54bda02913`) to be added to `data/nominated-x402-routes.json` and included in Ghost Protocol's hourly EIP-191 signed route radar feed.
+
+        **Note:** Ghost Protocol reports *Observed Payment Terms* from periodic unauthenticated HTTP 402 handshakes—listing does not guarantee merchant delivery or verify wallet ownership.
+
+  - type: input
+    id: url
+    attributes:
+      label: Canonical HTTPS Endpoint URL
+      description: Public HTTPS (port 443) x402 endpoint URL without query secrets or credentials.
+      placeholder: https://api.example.com/v1/x402-endpoint
+    validations:
+      required: true
+
+  - type: dropdown
+    id: method
+    attributes:
+      label: HTTP Method
+      description: HTTP method that returns the unauthenticated HTTP 402 x402 challenge.
+      options:
+        - GET
+        - POST
+    validations:
+      required: true
+
+  - type: input
+    id: title
+    attributes:
+      label: Service / Route Title
+      description: Short human-readable name displayed on Ghost Radar and the Route Inspector.
+      placeholder: Example Market Data API
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Short Description
+      description: Brief summary of what the endpoint returns after x402 settlement (max 220 chars).
+      placeholder: Real-time Base token pricing snapshot paid per call via x402 USDC.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-Submission Checks
+      options:
+        - label: Endpoint returns an unauthenticated HTTP 402 x402 v1 or v2 challenge for Base Mainnet USDC (`exact` scheme) without redirects.
+          required: true
+        - label: I understand Ghost Radar publishes Observed Payment Terms only (no delivery guarantee or wallet ownership attestation).
+          required: true

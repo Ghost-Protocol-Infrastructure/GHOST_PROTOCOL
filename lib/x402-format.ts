@@ -82,3 +82,82 @@ export const formatRouteHostPath = (canonicalUrl: string): { host: string; path:
     return { host: canonicalUrl, path: "" };
   }
 };
+
+export const formatUptimePct = (pct: number | null | undefined): string => {
+  if (typeof pct !== "number" || !Number.isFinite(pct)) return "---";
+  const clamped = Math.max(0, Math.min(100, pct));
+  if (clamped === 100) return "100%";
+  if (clamped === 0) return "0%";
+  return `${clamped.toFixed(1)}%`;
+};
+
+export const formatWalletTenure = (
+  payToFirstSeenAt: string | null | undefined,
+  nowMs = Date.now(),
+): string => {
+  if (!payToFirstSeenAt) return "---";
+  const parsed = Date.parse(payToFirstSeenAt);
+  if (!Number.isFinite(parsed)) return "---";
+  const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
+  if (diffSec < 3600) {
+    const mins = Math.max(1, Math.floor(diffSec / 60));
+    return `${mins}m tenure`;
+  }
+  if (diffSec < 86_400) {
+    return `${Math.floor(diffSec / 3600)}h tenure`;
+  }
+  return `${Math.floor(diffSec / 86_400)}d tenure`;
+};
+
+const MIN_RECOMMENDED_SPEND_CAP_ATOMIC = 10_000n; // $0.01 USDC
+const DEFAULT_RECOMMENDED_SPEND_CAP_ATOMIC = 50_000n; // $0.05 USDC
+
+export const formatBigIntLiteral = (value: bigint): string => {
+  const negative = value < 0n;
+  const digits = (negative ? -value : value).toString();
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, "_");
+  return `${negative ? "-" : ""}${grouped}n`;
+};
+
+export type RecommendedSpendCapResult = {
+  capAtomic: bigint;
+  literal: string;
+  formattedUsdc: string;
+  isAutoCalibrated: boolean;
+};
+
+/**
+ * Computes a recommended per-call spend cap at 1.5x the observed/live atomic price
+ * with a 10_000n ($0.01 USDC) minimum floor, formatted as an underscore-separated BigInt literal.
+ */
+export const computeRecommendedSpendCapAtomic = (
+  observedPriceAtomic: string | bigint | null | undefined,
+): RecommendedSpendCapResult => {
+  let parsedPrice: bigint | null = null;
+  if (typeof observedPriceAtomic === "bigint" && observedPriceAtomic > 0n) {
+    parsedPrice = observedPriceAtomic;
+  } else if (typeof observedPriceAtomic === "string" && /^\d+$/.test(observedPriceAtomic.trim())) {
+    const asBig = BigInt(observedPriceAtomic.trim());
+    if (asBig > 0n) parsedPrice = asBig;
+  }
+
+  if (parsedPrice === null) {
+    return {
+      capAtomic: DEFAULT_RECOMMENDED_SPEND_CAP_ATOMIC,
+      literal: formatBigIntLiteral(DEFAULT_RECOMMENDED_SPEND_CAP_ATOMIC),
+      formattedUsdc: formatUsdcAtomic(DEFAULT_RECOMMENDED_SPEND_CAP_ATOMIC.toString()),
+      isAutoCalibrated: false,
+    };
+  }
+
+  const scaled = (parsedPrice * 3n + 1n) / 2n; // ceil(1.5x)
+  const capAtomic =
+    scaled > MIN_RECOMMENDED_SPEND_CAP_ATOMIC ? scaled : MIN_RECOMMENDED_SPEND_CAP_ATOMIC;
+
+  return {
+    capAtomic,
+    literal: formatBigIntLiteral(capAtomic),
+    formattedUsdc: formatUsdcAtomic(capAtomic.toString()),
+    isAutoCalibrated: true,
+  };
+};

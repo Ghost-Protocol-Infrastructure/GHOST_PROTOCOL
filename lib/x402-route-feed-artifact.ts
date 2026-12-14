@@ -18,7 +18,7 @@ import { ssrfSafeProbeHttps } from "./ssrf-safe-fetch";
 
 export const STATIC_FEED_RELATIVE_PATH = "public/feeds/ghost-route-feed-v1.json";
 const REMOTE_FEED_TTL_MS = 60_000;
-const MAX_OBSERVATION_STALE_MS = 6 * 60 * 60 * 1000; // 6 hours
+const MAX_OBSERVATION_STALE_MS = 36 * 60 * 60 * 1000; // 36 hours (matches FEED_VALIDITY_SECONDS across GitHub Actions public cron jitter)
 
 type CachedStaticFeed = {
   artifact: GhostRouteFeedArtifact;
@@ -155,7 +155,7 @@ export const loadStaticRouteFeedArtifact = async (options?: {
       url: remoteStaticUrl,
       method: "GET",
       timeoutMs: 3_500,
-      maxBytes: 256 * 1024,
+      maxBytes: 1024 * 1024,
       acceptHeader: "application/json",
     });
     if (probe.ok && probe.statusCode === 200) {

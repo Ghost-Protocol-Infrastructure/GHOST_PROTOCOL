@@ -1,7 +1,7 @@
 {
   "name": "ghost-protocol-readonly-mcp",
-  "version": "0.4.0",
-  "description": "Ghost Protocol read-only MCP server for Base Mainnet x402 pre-flight route inspection (zero-DB) and GhostWire ERC-8183 escrow status.",
+  "version": "0.5.0",
+  "description": "Ghost Protocol read-only MCP server (v0.5.0) for Base Mainnet x402 pre-flight route inspection (zero-DB), live on-demand unauthenticated HTTP 402 handshake probing, and GhostWire ERC-8183 escrow status.",
   "transport": {
     "type": "jsonrpc-http",
     "url": "https://www.ghostprotocol.cc/api/mcp/read-only"
@@ -9,20 +9,27 @@
   "tools": [
     {
       "name": "check_x402_route",
-      "description": "Inspect observed x402 payment terms, payee stability, price drift, and handshake latency from Ghost's pre-signed static route feed (zero DB latency)."
+      "description": "Look up historical Observed Payment Terms, payee continuity, wallet tenure, 7-day price drift, and 7-day uptime on Base Mainnet from Ghost's EIP-191 signed static route feed (zero DB latency). Use probe_x402_route for real-time live HTTP 402 handshakes."
+    },
+    {
+      "name": "probe_x402_route",
+      "description": "Execute a stateless, SSRF-protected Live Unauthenticated HTTP 402 Handshake against a public HTTPS Base Mainnet x402 endpoint (auto-retrying POST on 404/405) and compare live payTo and priceAtomic against the signed baseline."
     },
     {
       "name": "get_wire_quote",
-      "description": "Request a GhostWire ERC-8183 escrow fee and execution quote on Base Mainnet (returns 503 when hosted operator admissions are paused)."
+      "description": "Request a read-only GhostWire ERC-8183 escrow fee and execution reserve quote on Base Mainnet (returns 503 when hosted operator admissions are paused)."
     },
     {
       "name": "get_wire_job_status",
-      "description": "Fetch current on-chain and settlement status for an existing GhostWire ERC-8183 escrow job by job_id."
+      "description": "Fetch current on-chain contract state, settlement disposition, and deliverable validation status for an existing GhostWire ERC-8183 escrow job by job_id."
     }
   ],
   "artifacts": {
     "trustFeed": "https://www.ghostprotocol.cc/api/trust/feed",
     "trustLookup": "https://www.ghostprotocol.cc/api/trust/lookup",
+    "trustProbe": "https://www.ghostprotocol.cc/api/trust/probe",
+    "trustBadge": "https://www.ghostprotocol.cc/api/trust/badge",
+    "serverCard": "https://www.ghostprotocol.cc/.well-known/mcp/server-card.json",
     "openapi": "https://www.ghostprotocol.cc/openapi.json",
     "llms": "https://www.ghostprotocol.cc/llms.txt",
     "aiPlugin": "https://www.ghostprotocol.cc/.well-known/ai-plugin.json"

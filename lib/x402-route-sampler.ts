@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { prisma } from "./db";
 import { withPrismaReadRetry } from "./prisma-read-retry";
@@ -24,9 +24,12 @@ import {
   type X402ProtocolVersion,
 } from "./x402-route-feed-types";
 
-const CDP_DISCOVERY_CATALOG_URL =
-  "https://api.cdp.coinbase.com/platform/v2/x402/discovery/resources?limit=60";
-const MAX_TOTAL_ROUTES = 50;
+const CDP_DISCOVERY_CATALOG_BASE_URL =
+  "https://api.cdp.coinbase.com/platform/v2/x402/discovery/resources";
+const CDP_DISCOVERY_PAGE_LIMIT = 100;
+const CDP_DISCOVERY_OFFSETS = [0, 100] as const;
+const NOMINATED_ROUTES_RELATIVE_PATH = "data/nominated-x402-routes.json";
+const MAX_TOTAL_ROUTES = 200;
 const OBSERVATION_RETENTION_DAYS = 30;
 const PRUNE_BATCH_SIZE = 500;
 const MIN_SAMPLES_FOR_MEDIAN_7D = 3;
@@ -37,8 +40,8 @@ const PROBE_CONCURRENCY = 6;
 
 type CandidateSeedRoute = {
   canonicalUrl: string;
-  method: "GET";
-  discoverySource: "CDP_CATALOG" | "ERC8004_CARD";
+  method: "GET" | "POST";
+  discoverySource: "CDP_CATALOG" | "ERC8004_CARD" | "MANUAL";
   agentId: string | null;
   title: string | null;
   description: string | null;
@@ -61,79 +64,151 @@ const extractMethodFromBazaarItem = (item: Record<string, unknown>): string => {
   return "GET";
 };
 
-const fetchCdpSeedCandidates = async (): Promise<CandidateSeedRoute[]> => {
-  const res = await ssrfSafeProbeHttps({
-    url: CDP_DISCOVERY_CATALOG_URL,
-    method: "GET",
-    timeoutMs: 8_000,
-    maxBytes: 768 * 1024,
-    acceptHeader: "application/json",
-  });
-  if (!res.ok || res.statusCode !== 200) return [];
+const loadManualNominatedSeedCandidates = (): CandidateSeedRoute[] => {
+  const fullPath = path.join(process.cwd(), NOMINATED_ROUTES_RELATIVE_PATH);
+  if (!existsSync(fullPath)) return [];
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(res.bodyText);
+    parsed = JSON.parse(readFileSync(fullPath, "utf8")) as unknown;
   } catch {
     return [];
   }
-  if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as { items?: unknown }).items)) {
+
+  if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as { routes?: unknown }).routes)) {
     return [];
   }
 
   const candidates: CandidateSeedRoute[] = [];
-  const seenUrls = new Set<string>();
+  const seenMethodUrls = new Set<string>();
 
-  for (const rawItem of (parsed as { items: unknown[] }).items) {
-    if (!rawItem || typeof rawItem !== "object" || Array.isArray(rawItem)) continue;
-    const item = rawItem as Record<string, unknown>;
-    if (item.type !== "http") continue;
-    if (extractMethodFromBazaarItem(item) !== "GET") continue;
+  for (const rawEntry of (parsed as { routes: unknown[] }).routes) {
+    if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) continue;
+    const rec = rawEntry as Record<string, unknown>;
+    const rawUrl =
+      typeof rec.url === "string"
+        ? rec.url
+        : typeof rec.canonicalUrl === "string"
+          ? rec.canonicalUrl
+          : "";
+    const canonicalUrl = canonicalizeX402ResourceUrl(rawUrl);
+    if (!canonicalUrl) continue;
 
-    const rawResource = typeof item.resource === "string" ? item.resource : "";
-    const canonicalUrl = canonicalizeX402ResourceUrl(rawResource);
-    if (!canonicalUrl || seenUrls.has(canonicalUrl.toLowerCase())) continue;
+    const rawMethod = typeof rec.method === "string" ? rec.method.trim().toUpperCase() : "GET";
+    if (rawMethod !== "GET" && rawMethod !== "POST") continue;
+    const method: "GET" | "POST" = rawMethod;
 
-    const accepts = Array.isArray(item.accepts) ? item.accepts : [];
-    const hasBaseUsdcExact = accepts.some((acc) => {
-      if (!acc || typeof acc !== "object") return false;
-      const rec = acc as Record<string, unknown>;
-      const scheme = typeof rec.scheme === "string" ? rec.scheme.trim().toLowerCase() : "";
-      const net = typeof rec.network === "string" ? rec.network.trim().toLowerCase() : "";
-      const asset = typeof rec.asset === "string" ? rec.asset.trim().toLowerCase() : "";
-      return (
-        scheme === "exact" &&
-        (net === "base" || net === "eip155:8453") &&
-        (asset === "usdc" || asset === BASE_USDC_ADDRESS)
-      );
-    });
-    if (!hasBaseUsdcExact) continue;
-
-    seenUrls.add(canonicalUrl.toLowerCase());
-    const quality = (item.quality as Record<string, unknown> | undefined) ?? {};
-    const uniquePayers =
-      typeof quality.l30DaysUniquePayers === "number" ? quality.l30DaysUniquePayers : 0;
-    const totalCalls =
-      typeof quality.l30DaysTotalCalls === "number" ? quality.l30DaysTotalCalls : 0;
+    const dedupeKey = `${method}:${canonicalUrl.toLowerCase()}`;
+    if (seenMethodUrls.has(dedupeKey)) continue;
+    seenMethodUrls.add(dedupeKey);
 
     const rawTitle =
-      typeof item.serviceName === "string" && item.serviceName.trim()
-        ? item.serviceName.trim().slice(0, 120)
+      typeof rec.title === "string" && rec.title.trim()
+        ? rec.title.trim().slice(0, 120)
         : new URL(canonicalUrl).hostname;
     const rawDesc =
-      typeof item.description === "string" && item.description.trim()
-        ? item.description.replace(/\s+/g, " ").trim().slice(0, 220)
+      typeof rec.description === "string" && rec.description.trim()
+        ? rec.description.replace(/\s+/g, " ").trim().slice(0, 220)
         : null;
 
     candidates.push({
       canonicalUrl,
-      method: "GET",
-      discoverySource: "CDP_CATALOG",
+      method,
+      discoverySource: "MANUAL",
       agentId: null,
       title: rawTitle,
       description: rawDesc,
-      scoreHint: uniquePayers * 10 + totalCalls,
+      scoreHint: Number.MAX_SAFE_INTEGER,
     });
+  }
+
+  return candidates;
+};
+
+const fetchCdpSeedCandidates = async (): Promise<CandidateSeedRoute[]> => {
+  const candidates: CandidateSeedRoute[] = [];
+  const seenMethodUrls = new Set<string>();
+
+  for (const offset of CDP_DISCOVERY_OFFSETS) {
+    const pageUrl = `${CDP_DISCOVERY_CATALOG_BASE_URL}?limit=${CDP_DISCOVERY_PAGE_LIMIT}&offset=${offset}`;
+    const res = await ssrfSafeProbeHttps({
+      url: pageUrl,
+      method: "GET",
+      timeoutMs: 8_000,
+      maxBytes: 1024 * 1024,
+      acceptHeader: "application/json",
+    });
+    if (!res.ok || res.statusCode !== 200) break;
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(res.bodyText);
+    } catch {
+      break;
+    }
+    if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as { items?: unknown }).items)) {
+      break;
+    }
+
+    const items = (parsed as { items: unknown[] }).items;
+    for (const rawItem of items) {
+      if (!rawItem || typeof rawItem !== "object" || Array.isArray(rawItem)) continue;
+      const item = rawItem as Record<string, unknown>;
+      if (item.type !== "http") continue;
+      const extractedMethod = extractMethodFromBazaarItem(item);
+      if (extractedMethod !== "GET" && extractedMethod !== "POST") continue;
+      const method: "GET" | "POST" = extractedMethod;
+
+      const rawResource = typeof item.resource === "string" ? item.resource : "";
+      const canonicalUrl = canonicalizeX402ResourceUrl(rawResource);
+      if (!canonicalUrl) continue;
+
+      const dedupeKey = `${method}:${canonicalUrl.toLowerCase()}`;
+      if (seenMethodUrls.has(dedupeKey)) continue;
+
+      const accepts = Array.isArray(item.accepts) ? item.accepts : [];
+      const hasBaseUsdcExact = accepts.some((acc) => {
+        if (!acc || typeof acc !== "object") return false;
+        const rec = acc as Record<string, unknown>;
+        const scheme = typeof rec.scheme === "string" ? rec.scheme.trim().toLowerCase() : "";
+        const net = typeof rec.network === "string" ? rec.network.trim().toLowerCase() : "";
+        const asset = typeof rec.asset === "string" ? rec.asset.trim().toLowerCase() : "";
+        return (
+          scheme === "exact" &&
+          (net === "base" || net === "eip155:8453") &&
+          (asset === "usdc" || asset === BASE_USDC_ADDRESS)
+        );
+      });
+      if (!hasBaseUsdcExact) continue;
+
+      seenMethodUrls.add(dedupeKey);
+      const quality = (item.quality as Record<string, unknown> | undefined) ?? {};
+      const uniquePayers =
+        typeof quality.l30DaysUniquePayers === "number" ? quality.l30DaysUniquePayers : 0;
+      const totalCalls =
+        typeof quality.l30DaysTotalCalls === "number" ? quality.l30DaysTotalCalls : 0;
+
+      const rawTitle =
+        typeof item.serviceName === "string" && item.serviceName.trim()
+          ? item.serviceName.trim().slice(0, 120)
+          : new URL(canonicalUrl).hostname;
+      const rawDesc =
+        typeof item.description === "string" && item.description.trim()
+          ? item.description.replace(/\s+/g, " ").trim().slice(0, 220)
+          : null;
+
+      candidates.push({
+        canonicalUrl,
+        method,
+        discoverySource: "CDP_CATALOG",
+        agentId: null,
+        title: rawTitle,
+        description: rawDesc,
+        scoreHint: uniquePayers * 10 + totalCalls,
+      });
+    }
+
+    if (items.length < CDP_DISCOVERY_PAGE_LIMIT) break;
   }
 
   candidates.sort((a, b) => b.scoreHint - a.scoreHint);
@@ -171,6 +246,37 @@ const runBoundedConcurrency = async <TInput, TOutput>(
   return results;
 };
 
+export type ResolvePayToFirstSeenInput = {
+  currentPayTo: string | null;
+  payToRotatedAt: Date | null;
+  createdAt: Date;
+  earliestUnprunedObsAt: Date | null;
+  retentionFloor: Date;
+};
+
+/**
+ * Resolves the true first-seen timestamp of a route's current `payTo` wallet
+ * without being artificially capped at 7 days by `X402RouteObservation` pruning.
+ */
+export const resolvePayToFirstSeenDate = (input: ResolvePayToFirstSeenInput): Date | null => {
+  if (!input.currentPayTo) return null;
+  if (input.payToRotatedAt) return input.payToRotatedAt;
+
+  if (input.createdAt.getTime() >= input.retentionFloor.getTime()) {
+    return input.earliestUnprunedObsAt ?? input.createdAt;
+  }
+
+  const recentComeOnlineThresholdMs = input.retentionFloor.getTime() + 24 * 60 * 60 * 1000;
+  if (
+    input.earliestUnprunedObsAt &&
+    input.earliestUnprunedObsAt.getTime() > recentComeOnlineThresholdMs
+  ) {
+    return input.earliestUnprunedObsAt;
+  }
+
+  return input.createdAt;
+};
+
 export type SamplerRunSummary = {
   skippedByLease: boolean;
   sequence: number;
@@ -197,8 +303,10 @@ export const runX402RouteSamplerBatch = async (options?: {
   const leaseOwner = options?.leaseOwner ?? `sampler-${process.pid}-${nowMs}`;
   const hourWindow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), now.getUTCHours(), 0, 0, 0));
 
-  // 1. Short initial read + lease check + CDP discovery outside DB
+  // 1. Short initial read + lease check + manual & CDP discovery outside DB
+  const manualSeeds = loadManualNominatedSeedCandidates();
   const cdpSeeds = await fetchCdpSeedCandidates();
+  const allCandidateSeeds: CandidateSeedRoute[] = [...manualSeeds, ...cdpSeeds];
 
   const existingState = await withPrismaReadRetry("sampler.readFeedState", () =>
     prisma.x402RouteFeedState.findUnique({ where: { id: "singleton" } }),
@@ -246,14 +354,20 @@ export const runX402RouteSamplerBatch = async (options?: {
       take: MAX_TOTAL_ROUTES,
     });
 
-    // Seed up to MAX_TOTAL_ROUTES from live CDP x402 discovery catalog if room remains
+    // Seed up to MAX_TOTAL_ROUTES from manual nominations + paginated CDP discovery catalog if room remains
     if (monitoredRoutes.length < MAX_TOTAL_ROUTES) {
-      const existingKeys = new Set(monitoredRoutes.map((r) => r.routeKey));
-      const existingUrls = new Set(monitoredRoutes.map((r) => r.canonicalUrl.toLowerCase()));
+      const existingAllRouteKeys = await prisma.monitoredX402Route.findMany({
+        select: { routeKey: true },
+      });
+      const existingKeys = new Set(existingAllRouteKeys.map((r) => r.routeKey));
+      const existingMethodUrls = new Set(
+        monitoredRoutes.map((r) => `${r.method.toUpperCase()}:${r.canonicalUrl.toLowerCase()}`),
+      );
 
-      for (const seed of cdpSeeds) {
+      for (const seed of allCandidateSeeds) {
         if (monitoredRoutes.length >= MAX_TOTAL_ROUTES) break;
-        if (existingUrls.has(seed.canonicalUrl.toLowerCase())) continue;
+        const methodUrlKey = `${seed.method}:${seed.canonicalUrl.toLowerCase()}`;
+        if (existingMethodUrls.has(methodUrlKey)) continue;
         const routeKey = buildX402RouteKey({
           canonicalUrl: seed.canonicalUrl,
           method: seed.method,
@@ -285,7 +399,7 @@ export const runX402RouteSamplerBatch = async (options?: {
         });
         monitoredRoutes.push(created);
         existingKeys.add(routeKey);
-        existingUrls.add(seed.canonicalUrl.toLowerCase());
+        existingMethodUrls.add(methodUrlKey);
       }
     }
 
@@ -296,9 +410,11 @@ export const runX402RouteSamplerBatch = async (options?: {
       monitoredRoutes,
       PROBE_CONCURRENCY,
       async (route) => {
+        const routeMethod: "GET" | "POST" =
+          route.method.trim().toUpperCase() === "POST" ? "POST" : "GET";
         const probe = await ssrfSafeProbeHttps({
           url: route.canonicalUrl,
-          method: "GET",
+          method: routeMethod,
           timeoutMs: 5_000,
           maxBytes: 64 * 1024,
           acceptHeader: "application/json",
@@ -318,7 +434,7 @@ export const runX402RouteSamplerBatch = async (options?: {
 
         const parsed = parseX402ChallengeFromResponse({
           canonicalUrl: route.canonicalUrl,
-          method: "GET",
+          method: routeMethod,
           statusCode: probe.statusCode,
           headers: probe.headers,
           bodyText: probe.bodyText,
@@ -352,31 +468,30 @@ export const runX402RouteSamplerBatch = async (options?: {
     const sevenDaysAgo = new Date(nowMs - 7 * 24 * 60 * 60 * 1000);
     const expiresAtObservation = new Date(nowMs + OBSERVATION_RETENTION_DAYS * 24 * 60 * 60 * 1000);
 
-    // Try matching payTo addresses to ERC-8004 agentIds purely as informational linkage
-    const observedPayTos = Array.from(
-      new Set(
-        probeResults
-          .map((r) => r.parsedOffer?.payTo)
-          .filter((v): v is string => typeof v === "string" && v.length > 0),
-      ),
-    );
-    const ownerAgentMap = new Map<string, string>();
-    if (observedPayTos.length > 0) {
-      const matchingAgents = await prisma.agent.findMany({
-        where: { owner: { in: observedPayTos } },
-        select: { owner: true, agentId: true },
-        take: 100,
-      });
-      const counts = new Map<string, string[]>();
-      for (const a of matchingAgents) {
-        const k = a.owner.toLowerCase();
-        const arr = counts.get(k) ?? [];
-        arr.push(a.agentId);
-        counts.set(k, arr);
-      }
-      // Only link when a payTo maps unambiguously to a single ERC-8004 agentId
-      for (const [ownerAddr, ids] of counts.entries()) {
-        if (ids.length === 1) ownerAgentMap.set(ownerAddr, ids[0]);
+    // Preload prior 7d valid observations for all probed routes in a single indexed batch query
+    const monitoredRouteIds = probeResults.map((item) => item.route.id);
+    const priorObsRows =
+      monitoredRouteIds.length > 0
+        ? await prisma.x402RouteObservation.findMany({
+            where: {
+              routeId: { in: monitoredRouteIds },
+              ok: true,
+              observedAt: { gte: sevenDaysAgo },
+              hourWindow: { not: hourWindow },
+            },
+            select: { routeId: true, priceAtomic: true },
+            orderBy: { observedAt: "desc" },
+          })
+        : [];
+    const priorPricesByRouteId = new Map<string, string[]>();
+    for (const obs of priorObsRows) {
+      if (typeof obs.priceAtomic === "string" && /^\d+$/.test(obs.priceAtomic)) {
+        const list = priorPricesByRouteId.get(obs.routeId);
+        if (list) {
+          if (list.length < 168) list.push(obs.priceAtomic);
+        } else {
+          priorPricesByRouteId.set(obs.routeId, [obs.priceAtomic]);
+        }
       }
     }
 
@@ -387,22 +502,7 @@ export const runX402RouteSamplerBatch = async (options?: {
     for (const item of probeResults) {
       const { route, attemptedAt, probeOk, httpStatus, latencyMs, errorCode, parsedOffer } = item;
 
-      // Load prior 7d valid observations EXCLUDING current hourWindow
-      const priorObs = await prisma.x402RouteObservation.findMany({
-        where: {
-          routeId: route.id,
-          ok: true,
-          observedAt: { gte: sevenDaysAgo },
-          hourWindow: { not: hourWindow },
-        },
-        select: { priceAtomic: true },
-        orderBy: { observedAt: "desc" },
-        take: 168,
-      });
-
-      const priorPrices = priorObs
-        .map((o) => o.priceAtomic)
-        .filter((v): v is string => typeof v === "string" && /^\d+$/.test(v));
+      const priorPrices = priorPricesByRouteId.get(route.id) ?? [];
       const medianBig = computeMedianAtomic(priorPrices);
 
       await prisma.x402RouteObservation.upsert({
@@ -499,7 +599,7 @@ export const runX402RouteSamplerBatch = async (options?: {
           networkLabel: parsedOffer.networkLabel,
           assetAddress: parsedOffer.assetAddress,
           offerIdentity: parsedOffer.offerIdentity,
-          agentId: route.agentId ?? ownerAgentMap.get(nextPayTo) ?? null,
+          agentId: route.agentId ?? null,
           description: route.description ?? parsedOffer.description,
           currentPayTo: nextPayTo,
           previousPayTo: payToChanged ? prevPayTo : route.previousPayTo,
@@ -534,12 +634,55 @@ export const runX402RouteSamplerBatch = async (options?: {
       prunedObservations = del.count;
     }
 
-    // Reload clean route table and build monotonic signed static artifact
+    // Reload clean route table and compute 7d uptime & payTo tenure without schema migration
     const updatedRoutes = await prisma.monitoredX402Route.findMany({
       where: { isActive: true },
       orderBy: [{ lastValidObservationAt: "desc" }, { createdAt: "asc" }],
       take: MAX_TOTAL_ROUTES,
     });
+
+    const updatedRouteIds = updatedRoutes.map((r) => r.id);
+    const [obs7dGroups, payToFirstSeenGroups] =
+      updatedRouteIds.length > 0
+        ? await Promise.all([
+            prisma.x402RouteObservation.groupBy({
+              by: ["routeId", "ok"],
+              where: {
+                routeId: { in: updatedRouteIds },
+                observedAt: { gte: sevenDaysAgo },
+              },
+              _count: { _all: true },
+            }),
+            prisma.x402RouteObservation.groupBy({
+              by: ["routeId", "payTo"],
+              where: {
+                routeId: { in: updatedRouteIds },
+                ok: true,
+                payTo: { not: null },
+              },
+              _min: { observedAt: true },
+            }),
+          ])
+        : [[], []];
+
+    const attempts7dByRouteId = new Map<string, { ok: number; total: number }>();
+    for (const group of obs7dGroups) {
+      const current = attempts7dByRouteId.get(group.routeId) ?? { ok: 0, total: 0 };
+      const count = group._count._all;
+      current.total += count;
+      if (group.ok) current.ok += count;
+      attempts7dByRouteId.set(group.routeId, current);
+    }
+
+    const firstSeenByRouteAndPayTo = new Map<string, Date>();
+    for (const group of payToFirstSeenGroups) {
+      if (!group.payTo || !group._min.observedAt) continue;
+      const key = `${group.routeId}:${group.payTo.toLowerCase()}`;
+      const existing = firstSeenByRouteAndPayTo.get(key);
+      if (!existing || group._min.observedAt.getTime() < existing.getTime()) {
+        firstSeenByRouteAndPayTo.set(key, group._min.observedAt);
+      }
+    }
 
     const stateBeforeSign = await prisma.x402RouteFeedState.findUnique({ where: { id: "singleton" } });
     const nextSequence = (stateBeforeSign?.sequence ?? 0) + 1;
@@ -553,6 +696,20 @@ export const runX402RouteSamplerBatch = async (options?: {
         : r.healthStatus === "PAYEE_ROTATED" || cooldownActive
           ? "ROTATED"
           : "STABLE";
+
+      const attempts = attempts7dByRouteId.get(r.id) ?? { ok: 0, total: 0 };
+      const totalAttempts7d = attempts.total;
+      const uptime7dPct =
+        totalAttempts7d > 0 ? Math.round((attempts.ok / totalAttempts7d) * 1000) / 10 : null;
+      const payToFirstSeenDate = resolvePayToFirstSeenDate({
+        currentPayTo: r.currentPayTo,
+        payToRotatedAt: r.payToRotatedAt,
+        createdAt: r.createdAt,
+        earliestUnprunedObsAt: r.currentPayTo
+          ? (firstSeenByRouteAndPayTo.get(`${r.id}:${r.currentPayTo.toLowerCase()}`) ?? null)
+          : null,
+        retentionFloor: sevenDaysAgo,
+      });
 
       return {
         routeKey: r.routeKey,
@@ -585,6 +742,9 @@ export const runX402RouteSamplerBatch = async (options?: {
         lastLatencyMs: r.lastLatencyMs,
         lastAttemptAt: r.lastAttemptAt?.toISOString() ?? null,
         lastValidObservationAt: r.lastValidObservationAt?.toISOString() ?? null,
+        uptime7dPct,
+        totalAttempts7d,
+        payToFirstSeenAt: payToFirstSeenDate ? payToFirstSeenDate.toISOString() : null,
       };
     });
 

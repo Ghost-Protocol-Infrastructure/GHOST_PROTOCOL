@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ghost Protocol API",
-    "version": "2.1.0",
-    "description": "Machine-readable API surface for Ghost Protocol's Base Mainnet x402 Pre-Flight Route Radar, signed static route feed, read-only MCP endpoint, and GhostWire job status."
+    "version": "2.2.0",
+    "description": "Machine-readable API surface for Ghost Protocol's Base Mainnet x402 Pre-Flight Route Radar, signed static route feed, stateless live HTTP 402 prober, dynamic SVG status badges, read-only MCP endpoint (v0.5.0), and GhostWire job status."
   },
   "servers": [
     {
@@ -14,7 +14,7 @@
     "/api/trust/feed": {
       "get": {
         "summary": "Fetch the EIP-191 signed static Base Mainnet x402 route feed",
-        "description": "Zero-DB endpoint serving the latest signed ghost-route-feed/v1 artifact containing observed x402 HTTP 402 payment terms, payee stability, 7-day price baselines, and handshake health.",
+        "description": "Zero-DB endpoint serving the latest signed ghost-route-feed/v1 artifact containing Observed Payment Terms, payee continuity, wallet tenure, 7-day price baselines, 7-day uptime, and handshake health for up to 200 GET/POST routes.",
         "operationId": "getTrustRouteFeed",
         "responses": {
           "200": {
@@ -26,7 +26,7 @@
     "/api/trust/lookup": {
       "get": {
         "summary": "Stateless lookup of one or more Base x402 routes in the signed feed",
-        "description": "Zero-DB exact canonical URL, host, or payTo address lookup against the pre-signed static route feed artifact.",
+        "description": "Zero-DB exact canonical URL, host, title, or payTo address lookup against the pre-signed static route feed artifact.",
         "operationId": "lookupTrustRoute",
         "parameters": [
           {
@@ -36,7 +36,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "HTTPS x402 endpoint URL, host, or payTo wallet address (alias: q)."
+            "description": "HTTPS x402 endpoint URL, host, title, or payTo wallet address (alias: q)."
           },
           {
             "name": "q",
@@ -54,6 +54,92 @@
           },
           "400": {
             "description": "Missing route/q query parameter"
+          }
+        }
+      }
+    },
+    "/api/trust/probe": {
+      "get": {
+        "summary": "Execute a stateless live unauthenticated HTTP 402 handshake probe",
+        "description": "Zero-DB, SSRF-protected Live Unauthenticated HTTP 402 Handshake against a public HTTPS Base Mainnet x402 endpoint, compared side-by-side against the cached EIP-191 signed static feed baseline. Automatically retries once with POST ({}) if method is omitted and GET returns HTTP 404 or 405. Rate-limited to 20 probes per 60 seconds per IP.",
+        "operationId": "probeTrustRouteLive",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Public HTTPS (port 443) x402 endpoint URL to probe (query string and fragments are stripped during canonicalization)."
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST"
+              ]
+            },
+            "description": "Optional HTTP method ('GET' or 'POST'). Omit to probe GET first and auto-retry POST on HTTP 404/405."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "LiveX402ProbeReport comparing Live Unauthenticated HTTP 402 Handshake terms against the signed feed baseline"
+          },
+          "400": {
+            "description": "Missing or invalid HTTPS URL or unsupported HTTP method"
+          },
+          "429": {
+            "description": "Live probe rate limit exceeded (includes Retry-After header)"
+          }
+        }
+      }
+    },
+    "/api/trust/badge": {
+      "get": {
+        "summary": "Render a dynamic zero-DB Ghost Radar SVG status badge for an x402 route",
+        "description": "Reads the cached EIP-191 signed static route feed (zero DB queries) and returns an XML-escaped brutalist SVG status shield (e.g. GHOST RADAR | $0.005 USDC · STABLE, PAYEE ROTATED, PRICE SPIKE, UNOBSERVED).",
+        "operationId": "getTrustRouteBadgeSvg",
+        "parameters": [
+          {
+            "name": "route",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Canonical HTTPS x402 endpoint URL or routeKey."
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST"
+              ]
+            },
+            "description": "Optional HTTP method disambiguator when both GET and POST routes share a URL."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dynamic image/svg+xml status badge",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -130,23 +216,23 @@
             "description": "Monthly zero-bill pre-flight quota exhausted"
           },
           "503": {
-            "description": "Paid pre-flight disabled in Free Radar mode (use GET /api/trust/feed or GET /api/trust/lookup)"
+            "description": "Paid pre-flight disabled in Free Radar mode (use GET /api/trust/feed, GET /api/trust/lookup, or GET /api/trust/probe)"
           }
         }
       }
     },
     "/api/mcp/read-only": {
       "get": {
-        "summary": "Read-only MCP endpoint metadata",
+        "summary": "Read-only MCP endpoint metadata (v0.5.0)",
         "operationId": "getMcpReadonlyMetadata",
         "responses": {
           "200": {
-            "description": "MCP server metadata and tool list (check_x402_route, get_wire_quote, get_wire_job_status)"
+            "description": "MCP v0.5.0 server metadata and Grade-A tool schemas (check_x402_route, probe_x402_route, get_wire_quote, get_wire_job_status)"
           }
         }
       },
       "post": {
-        "summary": "Read-only MCP JSON-RPC endpoint",
+        "summary": "Read-only MCP JSON-RPC endpoint (v0.5.0)",
         "operationId": "postMcpReadonlyJsonRpc",
         "requestBody": {
           "required": true,
@@ -161,9 +247,15 @@
                   },
                   "id": {
                     "oneOf": [
-                      { "type": "string" },
-                      { "type": "integer" },
-                      { "type": "null" }
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "method": {
@@ -174,7 +266,9 @@
                     "type": "object"
                   }
                 },
-                "required": ["method"]
+                "required": [
+                  "method"
+                ]
               }
             }
           }

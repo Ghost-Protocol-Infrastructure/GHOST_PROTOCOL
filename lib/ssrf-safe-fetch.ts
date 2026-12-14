@@ -5,6 +5,8 @@ import net from "node:net";
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const MAX_HEADER_COUNT = 64;
+export const MAX_HEADER_VALUE_CHARS = 32 * 1024;
+const MAX_HTTP_HEADER_SIZE = 65_536;
 const MAX_CONCURRENT_PER_ORIGIN = 2;
 
 const activeByOrigin = new Map<string, number>();
@@ -99,7 +101,7 @@ export type SafeProbeResponse = {
 
 export const ssrfSafeProbeHttps = async (input: {
   url: string;
-  method?: "GET" | "HEAD";
+  method?: "GET" | "HEAD" | "POST";
   timeoutMs?: number;
   maxBytes?: number;
   acceptHeader?: string;
@@ -190,6 +192,20 @@ export const ssrfSafeProbeHttps = async (input: {
         finish({ ok: false, errorCode: "PROBE_TIMEOUT", latencyMs: Date.now() - startedAt });
       }, timeoutMs);
 
+      const requestMethod = input.method ?? "GET";
+      const isPost = requestMethod === "POST";
+      const postBody = isPost ? "{}" : null;
+      const requestHeaders: Record<string, string> = {
+        Accept: input.acceptHeader ?? "application/json",
+        "User-Agent": "GhostProtocolRouteSampler/1.0 (+https://ghostprotocol.cc)",
+        ...(isPost
+          ? {
+              "Content-Type": "application/json",
+              "Content-Length": "2",
+            }
+          : {}),
+      };
+
       const req = https.request(
         {
           protocol: "https:",
@@ -197,12 +213,10 @@ export const ssrfSafeProbeHttps = async (input: {
           servername: net.isIP(hostname) ? undefined : hostname,
           port: 443,
           path: `${parsedUrl.pathname}${parsedUrl.search}`,
-          method: input.method ?? "GET",
+          method: requestMethod,
+          maxHeaderSize: MAX_HTTP_HEADER_SIZE,
           agent,
-          headers: {
-            Accept: input.acceptHeader ?? "application/json",
-            "User-Agent": "GhostProtocolRouteSampler/1.0 (+https://ghostprotocol.cc)",
-          },
+          headers: requestHeaders,
         },
         (res) => {
           const statusCode = res.statusCode ?? 0;
@@ -216,8 +230,10 @@ export const ssrfSafeProbeHttps = async (input: {
           const headers: Record<string, string | undefined> = {};
           const entries = Object.entries(res.headers).slice(0, MAX_HEADER_COUNT);
           for (const [k, v] of entries) {
-            if (typeof v === "string") headers[k.toLowerCase()] = v.slice(0, 4096);
-            else if (Array.isArray(v) && v.length > 0) headers[k.toLowerCase()] = v[0].slice(0, 4096);
+            if (typeof v === "string") headers[k.toLowerCase()] = v.slice(0, MAX_HEADER_VALUE_CHARS);
+            else if (Array.isArray(v) && v.length > 0) {
+              headers[k.toLowerCase()] = v[0].slice(0, MAX_HEADER_VALUE_CHARS);
+            }
           }
 
           const chunks: Buffer[] = [];
@@ -254,7 +270,11 @@ export const ssrfSafeProbeHttps = async (input: {
         finish({ ok: false, errorCode: "SOCKET_ERROR", latencyMs: Date.now() - startedAt });
       });
 
-      req.end();
+      if (postBody !== null) {
+        req.end(postBody);
+      } else {
+        req.end();
+      }
     });
   } finally {
     const after = (activeByOrigin.get(originKey) ?? 1) - 1;

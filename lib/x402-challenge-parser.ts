@@ -116,6 +116,16 @@ const sanitizeDescription = (raw: unknown): string | null => {
   return cleaned.slice(0, MAX_DESCRIPTION_LENGTH);
 };
 
+const decodeBase64Flexible = (raw: string): string | null => {
+  const compact = raw.replace(/\s+/g, "");
+  if (!compact || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(compact)) return null;
+  const standard = compact.replace(/-/g, "+").replace(/_/g, "/");
+  const remainder = standard.length % 4;
+  if (remainder === 1) return null;
+  const padded = remainder === 0 ? standard : `${standard}${"=".repeat(4 - remainder)}`;
+  return Buffer.from(padded, "base64").toString("utf8");
+};
+
 const computeOfferDigest = (input: {
   x402Version: X402ProtocolVersion;
   canonicalUrl: string;
@@ -138,6 +148,7 @@ const parseSingleAcceptEntry = (
   expectedCanonicalUrl: string,
   method: "GET" | "POST",
   topLevelResource?: unknown,
+  topLevelResourceDescription?: unknown,
 ): ParsedX402ChallengeOffer | null => {
   const schemeRaw = typeof entry.scheme === "string" ? entry.scheme.trim().toLowerCase() : "";
   if (schemeRaw !== "exact") return null;
@@ -202,7 +213,8 @@ const parseSingleAcceptEntry = (
     method,
     offerIdentity,
     challengeDigest,
-    description: sanitizeDescription(entry.description),
+    description:
+      sanitizeDescription(entry.description) ?? sanitizeDescription(topLevelResourceDescription),
   };
 };
 
@@ -238,7 +250,10 @@ export const parseX402ChallengeFromResponse = (input: {
   let v2Envelope: Record<string, unknown> | null = null;
   if (paymentRequiredHeader) {
     try {
-      const decoded = Buffer.from(paymentRequiredHeader, "base64").toString("utf8");
+      const decoded = decodeBase64Flexible(paymentRequiredHeader);
+      if (decoded === null) {
+        return { ok: false, errorCode: "MALFORMED_V2_HEADER" };
+      }
       const parsed = JSON.parse(decoded);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         v2Envelope = parsed as Record<string, unknown>;
@@ -280,10 +295,14 @@ export const parseX402ChallengeFromResponse = (input: {
     if (!Array.isArray(accepts) || accepts.length === 0 || accepts.length > 16) {
       return null;
     }
-    const topResource =
-      typeof envelope.resource === "object" && envelope.resource !== null && "url" in envelope.resource
-        ? (envelope.resource as { url?: unknown }).url
-        : envelope.resource;
+    const topResourceObj =
+      typeof envelope.resource === "object" &&
+      envelope.resource !== null &&
+      !Array.isArray(envelope.resource)
+        ? (envelope.resource as { url?: unknown; description?: unknown })
+        : null;
+    const topResource = topResourceObj && "url" in topResourceObj ? topResourceObj.url : envelope.resource;
+    const topResourceDescription = topResourceObj?.description;
 
     const offers: ParsedX402ChallengeOffer[] = [];
     for (const item of accepts) {
@@ -294,6 +313,7 @@ export const parseX402ChallengeFromResponse = (input: {
         canonicalUrl,
         method,
         topResource,
+        topResourceDescription,
       );
       if (offer) offers.push(offer);
     }
