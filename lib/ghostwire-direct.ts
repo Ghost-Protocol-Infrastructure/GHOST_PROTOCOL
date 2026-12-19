@@ -14,6 +14,7 @@ import {
   type Hex,
 } from "viem";
 import { base, baseSepolia } from "viem/chains";
+import { appendBaseBuilderCodeSuffix } from "./base-builder-code";
 import { GHOSTWIRE_ERC8183_AGENTIC_COMMERCE_ABI } from "@/lib/ghostwire-contract";
 import {
   GHOSTWIRE_PROTOCOL_FEE_BPS,
@@ -111,7 +112,7 @@ export const buildGhostWireWalletTxRequest = (input: {
   value?: bigint;
 }): GhostWireWalletTxRequest => ({
   to: input.to,
-  data: input.data,
+  data: appendBaseBuilderCodeSuffix(input.data, { chainId: input.chainId }),
   chainId: input.chainId,
   value: toHex(input.value ?? 0n),
 });

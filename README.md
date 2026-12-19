@@ -12,6 +12,7 @@ Pre-flight `x402` payment safety radar, pre-signing guard SDK, read-only MCP ser
 - **Security Architecture Guide:** https://www.ghostprotocol.cc/guides/x402-agent-payment-security
 - **Trust Artifact Signer (Base):** `0x64791187b139098ecdb221c189321611730a543f`
 - **GhostWire Escrow Contract (`ERC-8183`, Base):** `0xCA0c1834c5Ab5cb3778C36649cCBF76879780623`
+- **Base Builder Code (`ERC-8021`):** `bc_nqu3jrdi`
 
 ---
 
