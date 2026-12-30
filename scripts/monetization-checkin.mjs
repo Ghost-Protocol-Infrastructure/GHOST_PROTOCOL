@@ -131,13 +131,15 @@ async function main() {
     fetchJson("https://api.npmjs.org/downloads/point/last-week/@ghostgate/sdk"),
     fetchJson("https://api.npmjs.org/downloads/point/last-month/@ghostgate/sdk"),
     fetchJson(`https://api.github.com/repos/${REPO}`),
-    fetchJson("https://api.github.com/repos/x402-foundation/x402/pulls/4628"),
+    fetchJson("https://api.github.com/repos/x402-foundation/community-tools/pulls/113"),
     fetchJson("https://api.github.com/repos/punkpeye/awesome-mcp-servers/pulls/22191"),
     fetchJson("https://api.github.com/repos/punkpeye/awesome-remote-mcp-servers/pulls/7679"),
     fetchJson(
       "https://dev.to/api/articles/ghostprotoinfra/how-to-protect-x402-fetch-ai-agents-from-wallet-swap-and-price-spike-attacks-on-base-2cg",
     ),
-    fetchJson("https://glama.ai/mcp/servers/Ghost-Protocol-Infrastructure/GHOST_PROTOCOL/badges/score.svg"),
+    fetchJson("https://glama.ai/mcp/servers/Ghost-Protocol-Infrastructure/GHOST_PROTOCOL/badges/score.svg", {
+      headers: { accept: "image/svg+xml,*/*" },
+    }),
     fetchJson("https://www.ghostprotocol.cc/api/trust/feed"),
     fetchJson("https://www.ghostprotocol.cc/api/mcp/read-only", {
       method: "POST",
@@ -173,7 +175,7 @@ async function main() {
   const devtoComments = devtoArticle.ok ? (devtoArticle.body?.comments_count ?? 0) : 0;
 
   const prs = {
-    x402: summarizePr(prX402, "https://github.com/x402-foundation/x402/pull/4628"),
+    x402: summarizePr(prX402, "https://github.com/x402-foundation/community-tools/pull/113"),
     awesomeMcp: summarizePr(prAwesomeMcp, "https://github.com/punkpeye/awesome-mcp-servers/pull/22191"),
     awesomeRemoteMcp: summarizePr(
       prAwesomeRemoteMcp,
@@ -234,7 +236,7 @@ async function main() {
     "#### 2. Ecosystem Pull Requests",
     "| Repository | Status & Labels | Comments |",
     "| :--- | :--- | :---: |",
-    prRow("`x402-foundation/x402#4628`", prs.x402),
+    prRow("`x402-foundation/community-tools#113`", prs.x402),
     prRow("`punkpeye/awesome-mcp-servers#22191`", prs.awesomeMcp),
     prRow("`punkpeye/awesome-remote-mcp-servers#7679`", prs.awesomeRemoteMcp),
     "",
